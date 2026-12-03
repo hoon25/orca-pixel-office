@@ -100,6 +100,26 @@
         flex: none;
         max-width: 50%;
       }
+      /* A bot whose chats and items could not be read: its name, greyed. */
+      .label.unreadable > * {
+        color: #6b6f78;
+        background: rgba(255, 255, 255, 0.55);
+      }
+      .unread {
+        font-size: 0.84em;
+        line-height: 1.3;
+      }
+      #counts .unread {
+        color: var(--orca-muted-foreground, #999);
+      }
+      /* Under the workers: one is stopped at a permission prompt. */
+      .label > .approval {
+        font-size: 0.84em;
+        font-weight: 600;
+        line-height: 1.3;
+        color: #ffffff;
+        background: rgba(229, 72, 77, 0.92);
+      }
       .more,
       .pr {
         font-size: 0.84em;

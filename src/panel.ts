@@ -16,6 +16,7 @@ import {
   WIDTH,
   WORK_X,
   workerCount,
+  workerList,
   WORKER_STEP
 } from './scene'
 
@@ -113,6 +114,19 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   }
   tag.append(name)
   const labels = [tag]
+  if (bot.error) {
+    tag.classList.add('unreadable')
+    tag.append(element('div', 'unread', '정보를 못 읽음'))
+    return labels
+  }
+
+  // Under the workers, so a stopped one shows without hovering.
+  const stuck = workerList(bot).filter((worker) => worker.waiting).length
+  if (stuck > 0) {
+    const waiting = box('tag work-lines', WORK_X, y + LABEL_Y, WIDTH - WORK_X - 2)
+    waiting.append(element('div', 'approval', `승인 대기${stuck > 1 ? ` ${stuck}` : ''}`))
+    labels.push(waiting)
+  }
 
   const workers = workerCount(bot)
   const drawn = shownWorkers(bot)
@@ -174,9 +188,9 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
 
 /** The line on top: how many bots are in each status, as the tooltips name them. */
 function renderCounts(): void {
-  const tally = { needs: 0, working: 0, done: 0, idle: 0 }
+  const tally = { needs: 0, working: 0, done: 0, idle: 0, unread: 0 }
   for (const bot of bots) {
-    tally[bot.needsYou ? 'needs' : bot.activity === 'working' ? 'working' : bot.activity]++
+    tally[bot.error ? 'unread' : bot.needsYou ? 'needs' : bot.activity === 'working' ? 'working' : bot.activity]++
   }
   const parts: (string | HTMLElement)[] = []
   if (tally.needs > 0) {
@@ -191,8 +205,12 @@ function renderCounts(): void {
       parts.push(`${text} ${count}`)
     }
   }
-  if (tally.needs + tally.working + tally.done === 0) {
+  if (tally.needs + tally.working + tally.done + tally.unread === 0) {
     parts.splice(0, parts.length, '모두 대기 중')
+  }
+  // A bot that could not be read is not counted as idle.
+  if (tally.unread > 0) {
+    parts.push(element('span', 'unread', `못 읽음 ${tally.unread}`))
   }
   counts.replaceChildren(...parts.flatMap((part, i) => (i === 0 ? [part] : [' · ', part])))
 }
@@ -264,6 +282,9 @@ function loadAvatars(): void {
 
 /** A bot waiting on its owner can be working meanwhile; the tooltip then says both. */
 function statusText(bot: Bot): string {
+  if (bot.error) {
+    return '정보를 못 읽음'
+  }
   if (!bot.needsYou) {
     return ACTIVITY_LABEL[bot.activity]
   }
@@ -312,6 +333,9 @@ function showTip(event: MouseEvent): void {
     return
   }
   tip.replaceChildren(element('b', '', `${bot.name} · ${statusText(bot)}`), bot.purpose)
+  if (bot.error) {
+    tip.append(element('div', 'detail', `이유: ${bot.error}`))
+  }
   for (const chat of bot.chats) {
     tip.append(
       element('div', 'item', `💬 채팅에서 작업 중 · ${chat.title ?? '제목 없음'}`),
@@ -329,7 +353,7 @@ function showTip(event: MouseEvent): void {
   bot.items.forEach((item, i) => {
     const details = [
       ...(item.from ? [`${item.from}에게서 받음`] : []),
-      ...item.workers.map((title) => `워커 작업 중: ${title}`),
+      ...item.workers.map((worker) => `${worker.waiting ? '워커 승인 대기' : '워커 작업 중'}: ${worker.title}`),
       ...item.prs.map((pr) => `PR ${pr.ref}${pr.state ? ` (${pr.state})` : ''}`)
     ]
     const since = i === oldest && wait ? ` (${wait.text}째)` : ''

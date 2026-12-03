@@ -10,9 +10,9 @@ Orca 플러그인입니다. 오른쪽 사이드 패널에 2D 도트 사무실을
 | --- | --- | --- |
 | ![갱신 실패](docs/failed.png) | ![경과 시간](docs/elapsed.png) | ![모두 대기 중](docs/idle.png) |
 
-| 항목 없이 채팅에서 하는 일 |
-| --- |
-| ![채팅 작업](docs/chat.png) |
+| 항목 없이 채팅에서 하는 일 | 승인 대기 워커와 못 읽은 봇 |
+| --- | --- |
+| ![채팅 작업](docs/chat.png) | ![승인 대기](docs/stuck.png) |
 
 모두 패널 코드(`panel.html`, `src/`)를 헤드리스 Chrome에서 띄우고 가짜 봇 데이터를 넣어 찍은 것입니다. 프로필 이미지는 자리표시 그림입니다. 첫 그림은 위에서부터 확인 필요(작업 중이기도 함), 작업 중, 완료, 대기 중입니다.
 
@@ -51,28 +51,60 @@ Orca 플러그인입니다. 오른쪽 사이드 패널에 2D 도트 사무실을
 - PR: 열린 항목들의 PR 번호와 상태(`PR #41 open`)입니다. 자리에 맞게 잘리고, 툴팁에 저장소까지 전부 나옵니다.
 - `알파봇에게서 1건`: 열린 항목 중 다른 봇이 넘긴 것이 있으면 넘긴 봇의 이름과 건수가 붙습니다. `+N`에 가려진 항목도 셉니다.
 - 워커 캐릭터: 봇이 워커에게 맡긴 일이 진행 중이면 책상 오른쪽에 안전모를 쓴 작은 캐릭터가 가로로 서 있고, 워커가 끝나면 사라집니다. 다섯 명까지 그리고, 더 많으면 네 명과 `+N`을 그립니다.
+- 승인 대기: 워커가 권한 승인(Allow/Deny)이나 질문에 멈춰 있으면 그 워커는 움직이지 않고 머리 위에 ❗ 말풍선이 뜨며, 워커 줄 아래에 빨간 `승인 대기`가 붙습니다. 멈춘 워커는 맨 앞에 그려 `+N`에 가려지지 않습니다. 그 봇은 확인 필요로 셉니다(요약 줄, 깜빡임, 기다린 시간 모두).
+- 정보를 못 읽음: 봇 하나의 채팅이나 항목을 읽지 못하면(봇이 지워졌거나 다른 컴퓨터에 있는 경우 등) 그 봇은 빈 책상과 회색 이름표, `정보를 못 읽음`으로만 나오고 나머지 봇은 그대로 보입니다. 툴팁에 이유가 나오고, 요약 줄에는 `못 읽음 N`으로 따로 셉니다. 요약 줄의 `갱신 실패`는 `orca bot list`나 `orca agent list` 자체가 실패했을 때만 뜹니다.
 
 캐릭터에 마우스를 올리면 툴팁에 봇 이름, 상태, 역할, 일하는 채팅(제목, 마지막 요청, 마지막 답)과 열린 항목 전부가 나옵니다. 항목마다 전체 제목, 넘긴 봇, 일하는 워커, PR이 함께 나옵니다.
 
 캐릭터를 클릭하면 그 봇의 Home 채팅이 있는 워크스페이스가 Orca에서 열립니다.
 
-## 불러오기
+## 설치
 
-Orca 1.4.248 이상이 필요합니다.
+Orca 1.4.248 이상이 필요합니다. 이 레포는 비공개라서 먼저 레포 주인에게 GitHub 레포 접근 권한(collaborator 초대)을 받아야 합니다.
+
+### 비공개 레포 인증
+
+Orca는 플러그인을 받을 때 Orca가 도는 컴퓨터의 Git 자격 증명을 그대로 쓰고, 비밀번호를 묻지 않습니다. 다음 중 하나로 Git이 이 레포를 읽을 수 있게 해 둡니다.
+
+- HTTPS: `gh auth login`으로 GitHub에 로그인한 뒤 `gh auth setup-git`. macOS 기본 키체인(osxkeychain)이나 Git Credential Manager에 GitHub 자격 증명이 저장돼 있어도 됩니다.
+- SSH: GitHub에 등록한 키를 ssh-agent에 올려 두고, 아래 명령의 레포 자리에 `git@github.com:hoon25/orca-pixel-office.git`을 씁니다.
+
+읽지 못하면 `git_auth_failed` 오류가 나고, 어느 호스트에 어떻게 로그인할지 알려 줍니다. 토큰이나 사용자 이름이 들어간 URL은 Orca가 받지 않습니다.
+
+### 설치하고 열기
+
+```sh
+orca plugin install hoon25/orca-pixel-office
+# 처음에는 승인이 필요하다며 받을 권한과 fingerprint를 보여 주고 아무것도 설치하지 않습니다.
+# 내용을 확인한 뒤 출력된 명령을 그대로 다시 실행합니다.
+orca plugin install hoon25/orca-pixel-office --approve ap1-…
+orca plugin open hoon25.pixel-office    # 오른쪽 사이드바에 패널을 엽니다.
+```
+
+- 설치된 플러그인 id는 `hoon25.pixel-office`입니다(레포 주인 + manifest의 `id`).
+- 버전 태그(`vX.Y.Z`)가 없으면 기본 브랜치의 최신 커밋에 고정해 설치합니다. 브랜치나 태그를 고르려면 `hoon25/orca-pixel-office@<브랜치 또는 태그>`로 씁니다.
+- 새 버전 받기는 `orca plugin update hoon25.pixel-office`, 지우기는 `orca plugin uninstall hoon25.pixel-office`입니다.
+
+### 요청하는 권한
+
+- `trusted-worker`: 워커가 `orca` CLI(`orca bot list`, `orca bot chats`, `orca bot item list`, `orca agent list`, `orca orchestration worker-show`)를 실행하고 봇의 프로필 이미지 파일을 읽습니다.
+- `agent:read`: 에이전트 상태가 바뀌면 알림을 받아 바로 다시 읽습니다.
+- `workspace:write`: 클릭한 봇의 워크스페이스를 엽니다. 이 권한으로 할 수 있는 일 중 워크스페이스 열기만 씁니다.
+
+봇의 프로필 이미지는 이 컴퓨터의 `~/.orca/bots/*/avatar.png`에서 읽습니다. 없거나 읽지 못하면 이름만 나옵니다.
+
+## 개발 모드
+
+레포를 직접 받아 고칠 때만 씁니다. 설치한 플러그인과 함께 켜 두면 패널이 둘 생기니, 하나는 지우거나 내려 둡니다.
 
 ```sh
 orca plugin dev load .                 # 처음에는 승인이 필요합니다. 출력된 --approve 명령을 다시 실행합니다.
-orca plugin open local.pixel-office    # 오른쪽 사이드바에 패널을 엽니다.
-npx tsc -p .                           # 선택: 타입 검사
+orca plugin open local.pixel-office    # 개발 모드의 id는 local.pixel-office입니다.
+orca plugin dev unload .               # 그만 쓸 때
+orca plugin types . && npx -p typescript tsc -p .   # 선택: 타입 검사
 ```
 
 빌드 단계는 없습니다. Orca가 `src/*.ts`를 패널을 열 때 변환하고, 파일을 저장하면 다시 불러옵니다.
-
-플러그인이 요청하는 권한은 세 가지입니다.
-
-- `trusted-worker`: 워커가 `orca` CLI를 실행하고 봇의 프로필 이미지 파일을 읽습니다.
-- `agent:read`: 에이전트 상태가 바뀌면 알림을 받습니다.
-- `workspace:write`: 클릭한 봇의 워크스페이스를 엽니다. 이 권한으로 할 수 있는 일 중 워크스페이스 열기만 씁니다.
 
 ## 동작 방식
 
@@ -87,6 +119,7 @@ worker/main.mjs   orca CLI로 봇 상태를 읽는 워커
 
 - 플러그인 호스트 API에는 봇을 읽는 메서드가 없어서, 워커가 `orca bot list`, `orca bot chats`, `orca bot item list`, `orca agent list`를 실행해 상태를 계산합니다.
 - 일하는 채팅은 `orca bot chats`의 `title`, `lastAsked`, `lastSaid`와, 그 채팅 `id`를 `orcaSessionId`로 가진 `orca agent list` 행의 `state`가 `working`인지로 정합니다. 워커가 요청에서 에이전트 메일 머리말(`──── From: … ────` 띠, `Subject:` 줄, `[Reply: …]`·`[Agent mail …]` 줄)을 떼고 첫 줄만, 요청과 답을 각각 120자까지만 패널에 보냅니다. CLI가 메일을 한 줄로 접어 주면 제목과 본문이 붙어 있어 `Subject:` 글자만 뗍니다. 워커는 봇 채팅 목록에 없는 별도 에이전트라 같은 세션이 두 번 나올 일은 없고, 채팅 제목이 열린 항목이나 일하는 워커의 제목과 같으면 같은 일로 보고 채팅 줄을 뺍니다.
+- 승인 대기 워커: 항목의 dispatch 링크에는 dispatch id(`ref`, `ctx_…`)만 있어서, 워커가 `orca orchestration worker-show --dispatch <ref> --full`로 그 dispatch의 `dispatch.processIncarnation`(`structured:<orcaSessionId>`)을 얻고, 같은 `orcaSessionId`를 가진 `orca agent list` 행의 `state`가 `blocked`나 `waiting`이면 승인 대기로 봅니다. dispatch마다 한 번만 묻습니다. Orca가 세션을 알려 주지 않으면(다른 컴퓨터의 워커 등) 워커 제목이 같은 에이전트가 하나뿐일 때만 그것으로 봅니다.
 - 하는 일은 봇의 열린 항목에서 옵니다. 항목의 `madeBy`가 다른 봇이면 넘긴 일이고, `links` 중 `kind`가 `dispatch`이고 `state`가 `working`인 것이 일하는 워커입니다.
 - 프로필 이미지는 Orca가 봇 파일을 두는 `~/.orca/bots/*/avatar.png`에서 읽습니다(같은 폴더의 `bot.json`에 봇 id). 공식 API가 아니라서 Orca가 바뀌면 이미지가 안 나올 수 있습니다. 워커 응답이 1 MiB까지라 패널이 봇마다 따로 요청하고, 파일이 바뀔 때까지 다시 묻지 않습니다.
 - 클릭하면 워커가 `workspace.open`을 부릅니다. 워크스페이스 id는 `orca agent list`가 봇의 Home 채팅에 붙여 주는 `worktreeId`(`folder:<uuid>`)입니다.

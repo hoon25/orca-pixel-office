@@ -41,8 +41,63 @@ async function avatarFiles() {
 
 /** @param {string[]} args */
 async function orcaJson(...args) {
-  const { stdout } = await run(cli, [...args, '--json'], { maxBuffer: 16 * 1024 * 1024 })
-  return JSON.parse(stdout).result
+  try {
+    const { stdout } = await run(cli, [...args, '--json'], { maxBuffer: 16 * 1024 * 1024 })
+    return JSON.parse(stdout).result
+  } catch (error) {
+    // A failed command still prints its JSON, whose message says why (`No bot named …`).
+    let message
+    try {
+      message = JSON.parse(error.stdout).error.message
+    } catch {
+      throw error
+    }
+    throw new Error(message)
+  }
+}
+
+/** Agent states that mean it waits on a person: a permission prompt, a question. */
+const NEEDS_PERSON = ['blocked', 'waiting']
+
+/** The agent each worker's dispatch runs as, by dispatch id; a dispatch keeps its agent. */
+const dispatchSessions = new Map()
+
+/**
+ * The Orca session id of the agent a dispatch runs, or null when Orca does not say. An item's
+ * dispatch link carries only the dispatch id (`ref`); `orca orchestration worker-show --full`
+ * names its agent in `dispatch.processIncarnation` as `structured:<orcaSessionId>`.
+ * @param {any} link
+ * @returns {Promise<string | null>}
+ */
+function dispatchSession(link) {
+  if (!dispatchSessions.has(link.ref)) {
+    // A worker on a paired server would be asked about on that server; it falls back to its title.
+    const session = link.host
+      ? Promise.resolve(null)
+      : orcaJson('orchestration', 'worker-show', '--dispatch', link.ref, '--full').then(
+          (result) => /^structured:(.+)$/.exec(result.dispatch?.processIncarnation ?? '')?.[1] ?? null,
+          () => null
+        )
+    dispatchSessions.set(link.ref, session)
+    // Only an answer is kept; a miss is asked again next time.
+    session.then((id) => id ?? dispatchSessions.delete(link.ref))
+  }
+  return dispatchSessions.get(link.ref)
+}
+
+/**
+ * The `orca agent list` row of the agent a working dispatch runs; by title when Orca does not
+ * name the agent and exactly one agent has the worker's title.
+ * @param {any} link
+ * @param {any[]} agents
+ */
+async function workerAgent(link, agents) {
+  const session = await dispatchSession(link)
+  if (session) {
+    return agents.find((agent) => agent.orcaSessionId === session) ?? null
+  }
+  const named = agents.filter((agent) => agent.title === link.title)
+  return named.length === 1 ? named[0] : null
 }
 
 /**
@@ -62,9 +117,10 @@ function activityOf(agents) {
 /**
  * @param {any} item a row of `orca bot item list`
  * @param {string} botId the bot the item belongs to
+ * @param {Map<string, any>} workers the agent row of each working dispatch, by dispatch id
  * @returns {import('../src/protocol').Item}
  */
-function itemOf(item, botId) {
+function itemOf(item, botId, workers) {
   // A PR is linked on its own, or comes with the worker that opened it.
   const prs = new Map()
   for (const link of item.links) {
@@ -78,9 +134,10 @@ function itemOf(item, botId) {
     status: item.status,
     // A bot can also make an item in another of its own chats; that is not a handover.
     from: item.madeBy && item.madeBy.botId !== botId ? item.madeBy.name : null,
-    workers: item.links
-      .filter((link) => link.kind === 'dispatch' && link.state === 'working')
-      .map((link) => link.title),
+    workers: workingLinks(item).map((link) => ({
+      title: link.title,
+      waiting: NEEDS_PERSON.includes(workers.get(link.ref)?.state)
+    })),
     prs: [...prs].map(([ref, state]) => ({ ref, state }))
   }
 }
@@ -104,6 +161,33 @@ function gist(text, max) {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
+/** @param {any} item */
+function workingLinks(item) {
+  return item.links.filter((link) => link.kind === 'dispatch' && link.state === 'working')
+}
+
+/**
+ * A bot whose chats or items could not be read: its name and why, nothing else.
+ * @param {any} bot a row of `orca bot list`
+ * @param {unknown} error
+ * @returns {import('../src/protocol').Bot}
+ */
+function unreadable(bot, error) {
+  return {
+    id: bot.id,
+    name: bot.name,
+    purpose: bot.specialty ?? '',
+    activity: 'idle',
+    needsYou: false,
+    needsSince: null,
+    items: [],
+    chats: [],
+    avatar: null,
+    workspaceId: null,
+    error: gist(error instanceof Error ? error.message : String(error), CHAT_TEXT_MAX) || '알 수 없는 오류'
+  }
+}
+
 /** @returns {Promise<import('../src/protocol').Bot[]>} */
 async function listBots() {
   const [{ bots }, { agents }, avatars] = await Promise.all([
@@ -111,56 +195,73 @@ async function listBots() {
     orcaJson('agent', 'list'),
     avatarFiles()
   ])
-  return Promise.all(
-    bots.map(async (bot) => {
-      const [{ chats }, { items }, avatar] = await Promise.all([
-        orcaJson('bot', 'chats', '--bot', bot.name),
-        // Open items only, newest change first.
-        orcaJson('bot', 'item', 'list', '--bot', bot.name),
-        // No folder or no image: `stat` fails and the bot is drawn without one.
-        stat(avatars.get(bot.id) ?? '').then(
-          (file) => file.mtimeMs,
-          () => null
-        )
-      ])
-      // A chat's id is the Orca session id `orca agent list` gives its agent.
-      const chatIds = new Set(chats.map((chat) => chat.id))
-      const own = agents.filter((agent) => chatIds.has(agent.orcaSessionId))
-      const home = chats.find((chat) => chat.home)
-      const open = items.map((item) => itemOf(item, bot.id))
-      // A worker is its own agent, never one of the bot's chats, so the same work can only show
-      // twice by name: a chat titled like an open item or one of its workers is left out.
-      const shown = new Set(open.flatMap((item) => [item.title, ...item.workers]))
-      const working = new Set(own.filter((agent) => agent.state === 'working').map((agent) => agent.orcaSessionId))
-      const waits = items
-        .filter((item) => item.status === 'needs_you')
-        .map((item) => item.updatedAt ?? item.lastActivityAt)
-        .filter((time) => typeof time === 'number')
-      return {
-        id: bot.id,
-        name: bot.name,
-        purpose: bot.specialty ?? '',
-        activity: activityOf(own),
-        // `blocked` and `waiting` both mean a chat needs a person; which one depends on the agent.
-        needsYou:
-          items.some((item) => item.status === 'needs_you') ||
-          own.some((agent) => agent.state === 'blocked' || agent.state === 'waiting'),
-        // A chat waiting on its owner has no item, so it adds no time.
-        needsSince: waits.length > 0 ? Math.min(...waits) : null,
-        items: open.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)),
-        chats: chats
-          .filter((chat) => working.has(chat.id) && !shown.has(chat.title))
-          .map((chat) => ({
-            title: chat.title || null,
-            asked: gist(chat.lastAsked, CHAT_TEXT_MAX),
-            said: gist(chat.lastSaid, CHAT_TEXT_MAX)
-          })),
-        avatar,
-        // For a bot's folder workspace this id is also the one `workspace.open` takes.
-        workspaceId: own.find((agent) => agent.orcaSessionId === home?.id)?.worktreeId ?? null
-      }
-    })
+  // One bot that cannot be read (gone, or living on a paired server) leaves the others shown.
+  return Promise.all(bots.map((bot) => readBot(bot, agents, avatars).catch((error) => unreadable(bot, error))))
+}
+
+/**
+ * @param {any} bot a row of `orca bot list`
+ * @param {any[]} agents the rows of `orca agent list`
+ * @param {Map<string, string>} avatars
+ * @returns {Promise<import('../src/protocol').Bot>}
+ */
+async function readBot(bot, agents, avatars) {
+  const [{ chats }, { items }, avatar] = await Promise.all([
+    orcaJson('bot', 'chats', '--bot', bot.name),
+    // Open items only, newest change first.
+    orcaJson('bot', 'item', 'list', '--bot', bot.name),
+    // No folder or no image: `stat` fails and the bot is drawn without one.
+    stat(avatars.get(bot.id) ?? '').then(
+      (file) => file.mtimeMs,
+      () => null
+    )
+  ])
+  // A chat's id is the Orca session id `orca agent list` gives its agent.
+  const chatIds = new Set(chats.map((chat) => chat.id))
+  const own = agents.filter((agent) => chatIds.has(agent.orcaSessionId))
+  const home = chats.find((chat) => chat.home)
+  const links = items.flatMap(workingLinks)
+  const workers = new Map(
+    await Promise.all(links.map(async (link) => [link.ref, await workerAgent(link, agents)]))
   )
+  const open = items.map((item) => itemOf(item, bot.id, workers))
+  // A worker is its own agent, never one of the bot's chats, so the same work can only show
+  // twice by name: a chat titled like an open item or one of its workers is left out.
+  const shown = new Set(open.flatMap((item) => [item.title, ...item.workers.map((worker) => worker.title)]))
+  // A worker stopped at a permission prompt needs the owner as much as an item does.
+  const stuck = [...workers.values()].filter((agent) => NEEDS_PERSON.includes(agent?.state))
+  const working = new Set(own.filter((agent) => agent.state === 'working').map((agent) => agent.orcaSessionId))
+  const waits = items
+    .filter((item) => item.status === 'needs_you')
+    .map((item) => item.updatedAt ?? item.lastActivityAt)
+    .concat(stuck.map((agent) => agent.updatedAt))
+    .filter((time) => typeof time === 'number')
+  return {
+    id: bot.id,
+    name: bot.name,
+    purpose: bot.specialty ?? '',
+    activity: activityOf(own),
+    // `blocked` and `waiting` both mean a chat needs a person; which one depends on the agent.
+    needsYou:
+      items.some((item) => item.status === 'needs_you') ||
+      stuck.length > 0 ||
+      own.some((agent) => NEEDS_PERSON.includes(agent.state)),
+    // A chat waiting on its owner has no item, so it adds no time; a stuck worker counts from
+    // its agent's last change.
+    needsSince: waits.length > 0 ? Math.min(...waits) : null,
+    items: open.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)),
+    chats: chats
+      .filter((chat) => working.has(chat.id) && !shown.has(chat.title))
+      .map((chat) => ({
+        title: chat.title || null,
+        asked: gist(chat.lastAsked, CHAT_TEXT_MAX),
+        said: gist(chat.lastSaid, CHAT_TEXT_MAX)
+      })),
+    avatar,
+    // For a bot's folder workspace this id is also the one `workspace.open` takes.
+    workspaceId: own.find((agent) => agent.orcaSessionId === home?.id)?.worktreeId ?? null,
+    error: null
+  }
 }
 
 /** @type {import('orca/worker').Activate} */

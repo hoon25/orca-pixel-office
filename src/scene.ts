@@ -1,5 +1,5 @@
 // Draws the office one pixel at a time on a small grid; the panel scales it up nearest-neighbor.
-import type { Bot } from './protocol'
+import type { Bot, Item } from './protocol'
 import {
   BUBBLE_ALERT,
   BUBBLE_DONE,
@@ -16,6 +16,7 @@ import {
   ROOM,
   TORSO,
   WORKER,
+  WORKER_ALERT,
   Z_BIG,
   Z_SMALL
 } from './sprites'
@@ -97,6 +98,13 @@ function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: n
   if (flashing && blinkOn(tick)) {
     rect(ctx, FLASH, 0, y, WIDTH, ROW)
   }
+  if (bot.error) {
+    // Nothing about the bot could be read: an empty desk.
+    drawSprite(ctx, DESK, x + 8, y + 25, ROOM)
+    drawSprite(ctx, MUG, x + 10, y + 23, ROOM)
+    drawSprite(ctx, LAPTOP, x + 20, y + 21, ROOM)
+    return
+  }
   const palette = { ...ROOM, ...OUTFITS[index % OUTFITS.length] }
   const asleep = bot.activity === 'idle' && !bot.needsYou
   // A dozing head hangs low and nods slowly.
@@ -146,11 +154,25 @@ function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: n
   }
 
   // Workers the bot handed work to stand in a line right of its desk for as long as they work.
-  // When more work than fit, the last place goes to the panel's "+N".
-  const workers = shownWorkers(bot)
-  for (let i = 0; i < workers; i++) {
-    drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], WORK_X + i * WORKER_STEP, y + 27, palette)
-  }
+  // When more work than fit, the last place goes to the panel's "+N". One stopped at a permission
+  // prompt stands still under a ❗ and comes first, so it is never behind "+N".
+  workerList(bot)
+    .slice(0, shownWorkers(bot))
+    .forEach((worker, i) => {
+      const left = WORK_X + i * WORKER_STEP
+      if (worker.waiting) {
+        drawSprite(ctx, WORKER[0], left, y + 27, palette)
+        drawSprite(ctx, WORKER_ALERT, left, y + 18 - (Math.floor(tick / 3) % 2), palette)
+      } else {
+        drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], left, y + 27, palette)
+      }
+    })
+}
+
+/** The bot's workers across its items, the ones waiting on a person first. */
+export function workerList(bot: Bot): Item['workers'] {
+  const workers = bot.items.flatMap((item) => item.workers)
+  return [...workers.filter((worker) => worker.waiting), ...workers.filter((worker) => !worker.waiting)]
 }
 
 export function workerCount(bot: Bot): number {
