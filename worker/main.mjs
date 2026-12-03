@@ -105,6 +105,10 @@ async function listBots() {
       const chatIds = new Set(chats.map((chat) => chat.id))
       const own = agents.filter((agent) => chatIds.has(agent.orcaSessionId))
       const home = chats.find((chat) => chat.home)
+      const waits = items
+        .filter((item) => item.status === 'needs_you')
+        .map((item) => item.updatedAt ?? item.lastActivityAt)
+        .filter((time) => typeof time === 'number')
       return {
         id: bot.id,
         name: bot.name,
@@ -114,6 +118,8 @@ async function listBots() {
         needsYou:
           items.some((item) => item.status === 'needs_you') ||
           own.some((agent) => agent.state === 'blocked' || agent.state === 'waiting'),
+        // A chat waiting on its owner has no item, so it adds no time.
+        needsSince: waits.length > 0 ? Math.min(...waits) : null,
         items: items
           .map((item) => itemOf(item, bot.id))
           .sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)),

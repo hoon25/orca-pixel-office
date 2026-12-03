@@ -23,6 +23,8 @@ export type Bot = {
   activity: Activity
   /** An item or a chat of the bot is waiting on its owner; a bot can be working meanwhile. */
   needsYou: boolean
+  /** When the oldest `needs_you` item started waiting (ms); null when no item needs the owner. */
+  needsSince: number | null
   /** Open items, the one to show first: needs you, then in progress, waiting, planned. */
   items: Item[]
   /** Changes when the bot's profile image does; null when it has none. */

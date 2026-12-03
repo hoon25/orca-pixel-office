@@ -20,34 +20,45 @@ import {
   Z_SMALL
 } from './sprites'
 
-/** The room is two desks wide, so it fits a narrow side panel. */
-const COLUMNS = 2
-/** How wide one desk's patch of floor is. */
+/** One bot per row, top to bottom: its desk on the left, its workers and work on the right. */
+export const WIDTH = 96
+/** How wide the desk's part of a row is. */
 export const CELL = 48
-/** How tall it is: the desk, then floor for the panel's name tag and work line. */
-export const ROW = 64
-/** Where the name tag starts in a patch, just under the desk. */
-export const LABEL_Y = 40
-export const WIDTH = COLUMNS * CELL
+/** How tall a row is: the desk, then floor for the panel's name tag. */
+export const ROW = 52
+/** Where the name tag starts in a row, just under the desk. */
+export const LABEL_Y = 41
+/** Where the right part of a row starts: the panel's work lines on top, the workers standing below. */
+export const WORK_X = CELL + 2
+/** Workers stand this far apart; five fit beside a desk. */
+export const WORKER_STEP = 9
+const WORKER_SLOTS = 5
 const WALL = 24
 const TILE = 16
+/** The floor of a row that just started needing its owner, every other blink. */
+const FLASH = '#f4a3a6'
 
 export function roomHeight(botCount: number): number {
-  return WALL + Math.max(1, Math.ceil(botCount / COLUMNS)) * ROW
+  return WALL + Math.max(1, botCount) * ROW
 }
 
-/** The top-left corner of the patch of floor bot number `index` sits in. */
+/** The top-left corner of bot number `index`'s row. */
 export function cellOrigin(index: number): { x: number; y: number } {
-  return { x: (index % COLUMNS) * CELL, y: WALL + Math.floor(index / COLUMNS) * ROW }
+  return { x: 0, y: WALL + index * ROW }
 }
 
-/** Which bot's patch holds the pixel (x, y), or -1. */
+/** Which bot's row holds the pixel (x, y), or -1. */
 export function botAt(botCount: number, x: number, y: number): number {
   if (x < 0 || x >= WIDTH || y < WALL) {
     return -1
   }
-  const index = Math.floor((y - WALL) / ROW) * COLUMNS + Math.floor(x / CELL)
+  const index = Math.floor((y - WALL) / ROW)
   return index < botCount ? index : -1
+}
+
+/** Whether a blink is lit at animation step `tick`: about half a second on, half off. */
+export function blinkOn(tick: number): boolean {
+  return Math.floor(tick / 3) % 2 === 0
 }
 
 function rect(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
@@ -77,10 +88,15 @@ function drawRoom(ctx: CanvasRenderingContext2D, height: number): void {
   rect(ctx, '#4f7cff', 58, 7, 12, 1)
   rect(ctx, '#e5484d', 58, 10, 18, 1)
   rect(ctx, '#2fa36b', 58, 13, 9, 1)
+  // A plant between them, standing on the skirting.
+  drawSprite(ctx, PLANT, 38, WALL - 14, ROOM)
 }
 
-function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: number): void {
+function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: number, flashing: boolean): void {
   const { x, y } = cellOrigin(index)
+  if (flashing && blinkOn(tick)) {
+    rect(ctx, FLASH, 0, y, WIDTH, ROW)
+  }
   const palette = { ...ROOM, ...OUTFITS[index % OUTFITS.length] }
   const asleep = bot.activity === 'idle' && !bot.needsYou
   // A dozing head hangs low and nods slowly.
@@ -108,7 +124,10 @@ function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: n
     rect(ctx, ROOM.d, x + 23, y + 22, 2, 2)
   }
 
-  if (bot.needsYou) {
+  if (bot.needsYou && flashing) {
+    // Just started needing its owner: the bubble shakes side to side and hops every step.
+    drawSprite(ctx, BUBBLE_ALERT, x + 30 + [0, 2, 0, -2][tick % 4], y + (tick % 2), palette)
+  } else if (bot.needsYou) {
     drawSprite(ctx, BUBBLE_ALERT, x + 30, y + (Math.floor(tick / 3) % 2), palette)
   } else if (done) {
     drawSprite(ctx, BUBBLE_DONE, x + 30, y, palette)
@@ -126,21 +145,34 @@ function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: n
     }
   }
 
-  // Workers the bot handed work to stand right of its desk for as long as they work. There is
-  // room for two; the tooltip names every one.
-  const workers = bot.items.reduce((count, item) => count + item.workers.length, 0)
-  for (let i = 0; i < Math.min(workers, 2); i++) {
-    drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], x + 41, y + 29 - i * 12, palette)
+  // Workers the bot handed work to stand in a line right of its desk for as long as they work.
+  // When more work than fit, the last place goes to the panel's "+N".
+  const workers = shownWorkers(bot)
+  for (let i = 0; i < workers; i++) {
+    drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], WORK_X + i * WORKER_STEP, y + 27, palette)
   }
 }
 
-/** Paints the whole room for animation step `tick`; a step is about a sixth of a second. */
-export function drawOffice(ctx: CanvasRenderingContext2D, bots: readonly Bot[], tick: number): void {
+export function workerCount(bot: Bot): number {
+  return bot.items.reduce((count, item) => count + item.workers.length, 0)
+}
+
+/** How many of the bot's workers are drawn; the rest are counted by the panel. */
+export function shownWorkers(bot: Bot): number {
+  const workers = workerCount(bot)
+  return workers > WORKER_SLOTS ? WORKER_SLOTS - 1 : workers
+}
+
+/**
+ * Paints the whole room for animation step `tick`; a step is about a sixth of a second.
+ * The rows of the bots in `flashing` blink.
+ */
+export function drawOffice(
+  ctx: CanvasRenderingContext2D,
+  bots: readonly Bot[],
+  tick: number,
+  flashing: ReadonlySet<string>
+): void {
   drawRoom(ctx, roomHeight(bots.length))
-  bots.forEach((bot, index) => drawBot(ctx, bot, index, tick))
-  // An empty patch beside the last desk gets a plant.
-  if (bots.length % COLUMNS === 1) {
-    const { x, y } = cellOrigin(bots.length)
-    drawSprite(ctx, PLANT, x + 19, y + 22, ROOM)
-  }
+  bots.forEach((bot, index) => drawBot(ctx, bot, index, tick, flashing.has(bot.id)))
 }
