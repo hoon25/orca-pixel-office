@@ -21,8 +21,12 @@ import {
   Z_SMALL
 } from './sprites'
 
-/** One bot per row, top to bottom: its desk on the left, its workers and work on the right. */
-export const WIDTH = 96
+/**
+ * One bot per row, top to bottom: its desk on the left, its workers and work on the right.
+ * The room is as wide as the panel allows, between these; what it gains goes to the work.
+ */
+const MIN_WIDTH = 96
+const MAX_WIDTH = 240
 /** How wide the desk's part of a row is. */
 export const CELL = 48
 /** How tall a row is: the desk, then floor for the panel's name tag. */
@@ -31,13 +35,29 @@ export const ROW = 52
 export const LABEL_Y = 41
 /** Where the right part of a row starts: the panel's work lines on top, the workers standing below. */
 export const WORK_X = CELL + 2
-/** Workers stand this far apart; five fit beside a desk. */
+/** How far below a row's top the workers stand. */
+export const WORKER_Y = 27
+/** Workers stand this far apart; as many as fit beside a desk, up to ten. */
 export const WORKER_STEP = 9
-const WORKER_SLOTS = 5
+const MAX_WORKERS = 10
 const WALL = 24
 const TILE = 16
 /** The floor of a row that just started needing its owner, every other blink. */
 const FLASH = '#f4a3a6'
+
+/** Screen pixels per sprite pixel for a panel this wide (screen pixels). */
+export function scaleFor(panelWidth: number): number {
+  return panelWidth < 288 ? 2 : panelWidth < 960 ? 3 : 4
+}
+
+/** How wide the room is (sprite pixels) for a panel this wide at `scale`. */
+export function roomWidth(panelWidth: number, scale: number): number {
+  return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.floor(panelWidth / scale)))
+}
+
+function workerSlots(width: number): number {
+  return Math.min(MAX_WORKERS, Math.floor((width - WORK_X - 2) / WORKER_STEP))
+}
 
 export function roomHeight(botCount: number): number {
   return WALL + Math.max(1, botCount) * ROW
@@ -49,8 +69,8 @@ export function cellOrigin(index: number): { x: number; y: number } {
 }
 
 /** Which bot's row holds the pixel (x, y), or -1. */
-export function botAt(botCount: number, x: number, y: number): number {
-  if (x < 0 || x >= WIDTH || y < WALL) {
+export function botAt(botCount: number, width: number, x: number, y: number): number {
+  if (x < 0 || x >= width || y < WALL) {
     return -1
   }
   const index = Math.floor((y - WALL) / ROW)
@@ -67,12 +87,12 @@ function rect(ctx: CanvasRenderingContext2D, color: string, x: number, y: number
   ctx.fillRect(x, y, w, h)
 }
 
-function drawRoom(ctx: CanvasRenderingContext2D, height: number): void {
-  rect(ctx, '#ece5d8', 0, 0, WIDTH, WALL)
-  rect(ctx, '#ddd4c3', 0, WALL - 5, WIDTH, 2)
-  rect(ctx, '#8b7b6b', 0, WALL - 3, WIDTH, 3)
+function drawRoom(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  rect(ctx, '#ece5d8', 0, 0, width, WALL)
+  rect(ctx, '#ddd4c3', 0, WALL - 5, width, 2)
+  rect(ctx, '#8b7b6b', 0, WALL - 3, width, 3)
   for (let y = WALL; y < height; y += TILE) {
-    for (let x = 0; x < WIDTH; x += TILE) {
+    for (let x = 0; x < width; x += TILE) {
       rect(ctx, ((x + y - WALL) / TILE) % 2 === 0 ? '#9fb2c6' : '#95a8bd', x, y, TILE, TILE)
     }
   }
@@ -83,20 +103,28 @@ function drawRoom(ctx: CanvasRenderingContext2D, height: number): void {
   rect(ctx, '#ffffff', 15, 7, 3, 1)
   rect(ctx, '#ffffff', 18, 5, 2, 10)
   rect(ctx, '#ffffff', 10, 9, 18, 1)
-  // A whiteboard with a few notes on it.
-  rect(ctx, '#6b7a8f', 54, 3, 34, 14)
-  rect(ctx, '#ffffff', 55, 4, 32, 12)
-  rect(ctx, '#4f7cff', 58, 7, 12, 1)
-  rect(ctx, '#e5484d', 58, 10, 18, 1)
-  rect(ctx, '#2fa36b', 58, 13, 9, 1)
-  // A plant between them, standing on the skirting.
-  drawSprite(ctx, PLANT, 38, WALL - 14, ROOM)
+  // A whiteboard with a few notes on it, at the right end.
+  const board = width - 42
+  rect(ctx, '#6b7a8f', board, 3, 34, 14)
+  rect(ctx, '#ffffff', board + 1, 4, 32, 12)
+  rect(ctx, '#4f7cff', board + 4, 7, 12, 1)
+  rect(ctx, '#e5484d', board + 4, 10, 18, 1)
+  rect(ctx, '#2fa36b', board + 4, 13, 9, 1)
+  // A plant in the middle, standing on the skirting.
+  drawSprite(ctx, PLANT, Math.floor((width - PLANT[0].length) / 2), WALL - 14, ROOM)
 }
 
-function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: number, flashing: boolean): void {
+function drawBot(
+  ctx: CanvasRenderingContext2D,
+  bot: Bot,
+  index: number,
+  width: number,
+  tick: number,
+  flashing: boolean
+): void {
   const { x, y } = cellOrigin(index)
   if (flashing && blinkOn(tick)) {
-    rect(ctx, FLASH, 0, y, WIDTH, ROW)
+    rect(ctx, FLASH, 0, y, width, ROW)
   }
   if (bot.error) {
     // Nothing about the bot could be read: an empty desk.
@@ -157,14 +185,14 @@ function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: n
   // When more work than fit, the last place goes to the panel's "+N". One stopped at a permission
   // prompt stands still under a ❗ and comes first, so it is never behind "+N".
   workerList(bot)
-    .slice(0, shownWorkers(bot))
+    .slice(0, shownWorkers(bot, width))
     .forEach((worker, i) => {
       const left = WORK_X + i * WORKER_STEP
       if (worker.waiting) {
-        drawSprite(ctx, WORKER[0], left, y + 27, palette)
+        drawSprite(ctx, WORKER[0], left, y + WORKER_Y, palette)
         drawSprite(ctx, WORKER_ALERT, left, y + 18 - (Math.floor(tick / 3) % 2), palette)
       } else {
-        drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], left, y + 27, palette)
+        drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], left, y + WORKER_Y, palette)
       }
     })
 }
@@ -179,22 +207,24 @@ export function workerCount(bot: Bot): number {
   return bot.items.reduce((count, item) => count + item.workers.length, 0)
 }
 
-/** How many of the bot's workers are drawn; the rest are counted by the panel. */
-export function shownWorkers(bot: Bot): number {
+/** How many of the bot's workers are drawn in a room `width` wide; the rest are counted by the panel. */
+export function shownWorkers(bot: Bot, width: number): number {
   const workers = workerCount(bot)
-  return workers > WORKER_SLOTS ? WORKER_SLOTS - 1 : workers
+  const slots = workerSlots(width)
+  return workers > slots ? slots - 1 : workers
 }
 
 /**
- * Paints the whole room for animation step `tick`; a step is about a sixth of a second.
+ * Paints the whole room, `width` wide, for animation step `tick`; a step is about a sixth of a second.
  * The rows of the bots in `flashing` blink.
  */
 export function drawOffice(
   ctx: CanvasRenderingContext2D,
   bots: readonly Bot[],
+  width: number,
   tick: number,
   flashing: ReadonlySet<string>
 ): void {
-  drawRoom(ctx, roomHeight(bots.length))
-  bots.forEach((bot, index) => drawBot(ctx, bot, index, tick, flashing.has(bot.id)))
+  drawRoom(ctx, width, roomHeight(bots.length))
+  bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id)))
 }
