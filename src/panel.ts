@@ -11,13 +11,15 @@ import {
   drawOffice,
   LABEL_Y,
   roomHeight,
+  roomWidth,
   ROW,
+  scaleFor,
   shownWorkers,
-  WIDTH,
   WORK_X,
   workerCount,
   workerList,
-  WORKER_STEP
+  WORKER_STEP,
+  WORKER_Y
 } from './scene'
 
 const ACTIVITY_LABEL: Record<Activity, string> = { working: '작업 중', done: '완료', idle: '대기 중' }
@@ -53,6 +55,8 @@ let neededBefore: Map<string, boolean> | null = null
 const flashUntil = new Map<string, number>()
 /** Screen pixels per sprite pixel: a whole number, so sprite pixels stay square. */
 let scale = 1
+/** How wide the room is, in sprite pixels: as wide as the panel, within limits. */
+let width = 96
 let tick = 0
 /** Profile images by bot and image version, kept so each is asked for and decoded once. */
 const avatars = new Map<string, HTMLImageElement>()
@@ -132,15 +136,15 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   // Under the workers, so a stopped one shows without hovering.
   const stuck = workerList(bot).filter((worker) => worker.waiting).length
   if (stuck > 0) {
-    const waiting = box('tag work-lines', WORK_X, y + LABEL_Y, WIDTH - WORK_X - 2)
+    const waiting = box('tag work-lines', WORK_X, y + LABEL_Y, width - WORK_X - 2)
     waiting.append(element('div', 'approval', `승인 대기${stuck > 1 ? ` ${stuck}` : ''}`))
     labels.push(waiting)
   }
 
   const workers = workerCount(bot)
-  const drawn = shownWorkers(bot)
+  const drawn = shownWorkers(bot, width)
   if (workers > drawn) {
-    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + 31, WIDTH - WORK_X - drawn * WORKER_STEP)
+    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + 31, width - WORK_X - drawn * WORKER_STEP)
     more.append(element('div', 'more', `+${workers - drawn}`))
     labels.push(more)
   }
@@ -150,20 +154,17 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   if (!item && !chat) {
     return labels
   }
-  const work = box('work-lines', WORK_X, y + 2, WIDTH - WORK_X - 2)
+  const work = box('work-lines', WORK_X, y + 2, width - WORK_X - 2)
+  work.dataset.row = String(index)
   labels.push(work)
-  // The row is narrow: each line is cut to fit, and the tooltip has all of it.
+  // Each line is cut to fit (the item's title at two lines), and the tooltip has all of it.
   if (chat) {
-    // The title can be vague or stale, so the request always shows too: the title gets half the line.
+    // The title can be vague or stale, so the line shows the request; the tooltip has the title.
+    // A chat without a request yet shows its title instead.
     const line = element('div', 'chat', '💬')
-    if (chat.title) {
-      line.append(element('span', `title${chat.asked ? ' chat-title' : ''}`, chat.title))
-    }
-    if (chat.title && chat.asked) {
-      line.append('·')
-    }
-    if (chat.asked) {
-      line.append(element('span', 'title', chat.asked))
+    const text = chat.asked || chat.title
+    if (text) {
+      line.append(element('span', 'title', text))
     }
     if (bot.chats.length > 1) {
       line.append(`+${bot.chats.length - 1}`)
@@ -174,7 +175,7 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     return labels
   }
   const title = element('div', `work ${item.status}`)
-  title.append(element('span', 'title', item.title))
+  title.append(element('span', 'title two-lines', item.title))
   if (bot.items.length > 1) {
     title.append(`+${bot.items.length - 1}`)
   }
@@ -241,20 +242,37 @@ function renderClock(): void {
 
 function layout(): void {
   const height = roomHeight(bots.length)
-  scale = Math.min(5, Math.max(1, Math.floor(document.body.clientWidth / WIDTH)))
-  canvas.width = WIDTH
+  const panelWidth = document.body.clientWidth
+  scale = scaleFor(panelWidth)
+  width = roomWidth(panelWidth, scale)
+  canvas.width = width
   canvas.height = height
-  office.style.width = `${WIDTH * scale}px`
-  // The labels and the tooltip grow a little with a wide room, so they stay readable beside it.
-  office.style.fontSize = `${Math.max(12, 6 + 2 * scale)}px`
+  office.style.width = `${width * scale}px`
   labels.replaceChildren(...bots.flatMap(rowLabels))
+  fitTitles()
   renderCounts()
   draw()
 }
 
+/** An item's title gets a second line only where that keeps it above the workers standing below. */
+function fitTitles(): void {
+  bots.forEach((bot, index) => {
+    if (bot.error || workerCount(bot) === 0) {
+      return
+    }
+    const top = (cellOrigin(index).y + WORKER_Y) * scale
+    for (const title of labels.querySelectorAll<HTMLElement>(`.work-lines[data-row="${index}"] .two-lines`)) {
+      const box = title.closest('.work-lines') as HTMLElement
+      if (box.offsetTop + box.offsetHeight > top) {
+        title.classList.remove('two-lines')
+      }
+    }
+  })
+}
+
 function draw(): void {
   renderClock()
-  drawOffice(ctx, bots, tick, new Set(flashUntil.keys()))
+  drawOffice(ctx, bots, width, tick, new Set(flashUntil.keys()))
 }
 
 /** Rows whose bot started needing its owner since the last read blink; the first read blinks none. */
@@ -371,7 +389,7 @@ function leadLines(bot: Bot): HTMLElement[] {
 }
 
 function botUnder(event: MouseEvent): number {
-  return botAt(bots.length, event.offsetX / scale, event.offsetY / scale)
+  return botAt(bots.length, width, event.offsetX / scale, event.offsetY / scale)
 }
 
 /**
