@@ -3,14 +3,8 @@
 export type Sprite = readonly string[]
 export type Palette = Readonly<Record<string, string>>
 
-/** Only what the sprites need of a canvas context, so the scene can be drawn off a real canvas. */
-export type PixelContext = { fillStyle: string | CanvasGradient | CanvasPattern } & Pick<
-  CanvasRenderingContext2D,
-  'fillRect'
->
-
 export function drawSprite(
-  ctx: PixelContext,
+  ctx: CanvasRenderingContext2D,
   sprite: Sprite,
   x: number,
   y: number,

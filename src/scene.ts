@@ -16,8 +16,7 @@ import {
   ROOM,
   TORSO,
   Z_BIG,
-  Z_SMALL,
-  type PixelContext
+  Z_SMALL
 } from './sprites'
 
 /** The room is two desks wide, so it fits a narrow side panel. */
@@ -46,12 +45,12 @@ export function botAt(botCount: number, x: number, y: number): number {
   return index < botCount ? index : -1
 }
 
-function rect(ctx: PixelContext, color: string, x: number, y: number, w: number, h: number): void {
+function rect(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
   ctx.fillStyle = color
   ctx.fillRect(x, y, w, h)
 }
 
-function drawRoom(ctx: PixelContext, height: number): void {
+function drawRoom(ctx: CanvasRenderingContext2D, height: number): void {
   rect(ctx, '#ece5d8', 0, 0, WIDTH, WALL)
   rect(ctx, '#ddd4c3', 0, WALL - 5, WIDTH, 2)
   rect(ctx, '#8b7b6b', 0, WALL - 3, WIDTH, 3)
@@ -75,7 +74,7 @@ function drawRoom(ctx: PixelContext, height: number): void {
   rect(ctx, '#2fa36b', 58, 13, 9, 1)
 }
 
-function drawBot(ctx: PixelContext, bot: Bot, index: number, tick: number): void {
+function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: number): void {
   const { x, y } = cellOrigin(index)
   const palette = { ...ROOM, ...OUTFITS[index % OUTFITS.length] }
   const asleep = bot.activity === 'idle' && !bot.needsYou
@@ -124,7 +123,7 @@ function drawBot(ctx: PixelContext, bot: Bot, index: number, tick: number): void
 }
 
 /** Paints the whole room for animation step `tick`; a step is about a sixth of a second. */
-export function drawOffice(ctx: PixelContext, bots: readonly Bot[], tick: number): void {
+export function drawOffice(ctx: CanvasRenderingContext2D, bots: readonly Bot[], tick: number): void {
   drawRoom(ctx, roomHeight(bots.length))
   bots.forEach((bot, index) => drawBot(ctx, bot, index, tick))
   // An empty square beside the last desk gets a plant.
