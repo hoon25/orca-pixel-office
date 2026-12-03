@@ -1,6 +1,6 @@
 // The panel: asks the worker for the bots, animates the room, sums up their statuses on top,
-// labels each row with the bot's name, profile image, workers and current work, and shows a
-// tooltip per bot.
+// labels each row with the bot's name, profile image, workers and current work, lists every
+// bot's open work under the room, and shows a tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
 import type { Activity, Bot, Item } from './protocol'
 import {
@@ -44,6 +44,7 @@ const labels = document.getElementById('labels') as HTMLElement
 const tip = document.getElementById('tip') as HTMLElement
 const note = document.getElementById('note') as HTMLElement
 const counts = document.getElementById('counts') as HTMLElement
+const tasks = document.getElementById('tasks') as HTMLElement
 const updated = document.getElementById('updated') as HTMLElement
 
 let bots: Bot[] = []
@@ -114,7 +115,7 @@ function box(className: string, x: number, y: number, width: number): HTMLElemen
 /**
  * A bot's row: under the desk its image, name and how long it has waited on its owner; on the
  * right a chat it is working in, the one item it shows, its pull requests, which bots handed it
- * items, and "+N" past the workers drawn there.
+ * items, and "+N" past the workers drawn there. The list under the room has the rest of its work.
  */
 function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const { y } = cellOrigin(index)
@@ -160,7 +161,7 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const work = box('work-lines', WORK_X, y + 2, width - WORK_X - 2)
   work.dataset.row = String(index)
   labels.push(work)
-  // Each line is cut to fit (the item's title at two lines), and the tooltip has all of it.
+  // Each line is cut to fit (the item's title at two lines); the list below and the tooltip have all of it.
   if (chat) {
     // The title can be vague or stale, so the line shows the request; the tooltip has the title.
     // A chat without a request yet shows its title instead.
@@ -169,9 +170,6 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     if (text) {
       line.append(element('span', 'title', text))
     }
-    if (bot.chats.length > 1) {
-      line.append(`+${bot.chats.length - 1}`)
-    }
     work.append(line)
   }
   if (!item) {
@@ -179,9 +177,6 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   }
   const title = element('div', `work ${item.status}`)
   title.append(element('span', 'title two-lines', item.title))
-  if (bot.items.length > 1) {
-    title.append(`+${bot.items.length - 1}`)
-  }
   work.append(title)
   // Like the handovers below, from every open item, not only the one shown.
   const prs = [...new Map(bot.items.flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()]
@@ -191,12 +186,72 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     line.append(element('span', 'title', `PR ${text.join(' · ')}`))
     work.append(line)
   }
-  // Counts the items behind "+N" too, so a handover shows without hovering.
+  // Counts the items the row does not show too, so a handover shows without hovering.
   const givers = bot.items.flatMap((open) => open.from ?? [])
   if (givers.length > 0) {
     work.append(element('div', 'from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
   }
   return labels
+}
+
+/** One line of the list: a status chip, then the title, cut to one line, whole on hover. */
+function taskLine(className: string, state: string, text: string, full: string, tail = ''): HTMLElement {
+  const line = element('li', `task ${className}`)
+  const title = element('span', 'title', text)
+  title.title = full
+  line.append(element('span', 'state', state), title)
+  if (tail) {
+    line.append(element('span', 'tail', tail))
+  }
+  return line
+}
+
+/** An item, then the workers it was handed to: waiting at a prompt, or working. */
+function itemLines(item: Item): HTMLElement[] {
+  const [state, label] =
+    item.status === 'needs_you' ? ['needs', '❗ 질문 대기'] : item.status === 'in_progress' ? ['working', '작업 중'] : ['', '대기']
+  return [
+    taskLine(state, label, item.title, item.title, item.from ? `${item.from}에게서` : ''),
+    ...item.workers.map((worker) =>
+      taskLine(worker.waiting ? 'handed needs' : 'handed working', worker.waiting ? '❗ 승인 대기' : '작업 중', worker.title, `워커: ${worker.title}`)
+    )
+  ]
+}
+
+/**
+ * Under the room, every bot's open work, one line each: items needing the owner and in
+ * progress, the chats it works in without an item, then the items waiting or planned.
+ */
+function renderTasks(): void {
+  tasks.replaceChildren(
+    ...bots.map((bot) => {
+      const group = element('div', 'group')
+      const name = element('div', 'group-name', bot.name)
+      group.append(name)
+      if (bot.error) {
+        name.append(element('span', 'empty', '정보를 못 읽음'))
+        return group
+      }
+      const now = bot.items.filter((item) => item.status === 'needs_you' || item.status === 'in_progress')
+      const later = bot.items.filter((item) => !now.includes(item))
+      const lines = [
+        ...now.flatMap(itemLines),
+        ...bot.chats.map((chat) => {
+          const text = chat.asked || chat.title || '제목 없음'
+          return taskLine('working', '💬 작업 중', text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text)
+        }),
+        ...later.flatMap(itemLines)
+      ]
+      if (lines.length === 0) {
+        name.append(element('span', 'empty', '열린 일 없음'))
+        return group
+      }
+      const list = element('ul', '')
+      list.append(...lines)
+      group.append(list)
+      return group
+    })
+  )
 }
 
 /** The line on top: how many bots are in each status, as the tooltips name them. */
@@ -254,6 +309,7 @@ function layout(): void {
   labels.replaceChildren(...bots.flatMap(rowLabels))
   fitTitles()
   renderCounts()
+  renderTasks()
   draw()
 }
 
