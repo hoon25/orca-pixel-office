@@ -39,7 +39,8 @@ export const ROOM: Palette = {
   G: '#2fa36b', // ✓, leaves
   g: '#22805a', // leaf shade
   P: '#c96f4a', // pot
-  p: '#a65637' // pot shade
+  p: '#a65637', // pot shade
+  Y: '#f5c542' // a worker's hard hat
 }
 
 /** Hair and shirt per bot, in bot order, repeating. */
@@ -109,6 +110,14 @@ export const DESK: Sprite = [
   'ff............................ff',
   'ff............................ff',
   'ff............................ff'
+]
+
+const WORKER_HEAD: Sprite = ['..YYY..', '.YYYYY.', 'YYYYYYY', '.SESES.', '.SSSSS.']
+const WORKER_LEGS: Sprite = ['.CCCCC.', '.E...E.', '.E...E.']
+/** A worker the bot handed work to, in the bot's shirt color; its hands take turns going up. */
+export const WORKER: readonly Sprite[] = [
+  [...WORKER_HEAD, 'SCCCCC.', '.CCCCCS', ...WORKER_LEGS],
+  [...WORKER_HEAD, '.CCCCCS', 'SCCCCC.', ...WORKER_LEGS]
 ]
 
 export const MUG: Sprite = ['WW.', 'WWw', 'WW.']

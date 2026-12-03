@@ -6,7 +6,7 @@
   "version": "0.1.0",
   "description": "A 2D pixel-art office that shows each Orca bot's live status: working, needs you, done or idle.",
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.248"
   },
   "pluginApi": 1,
   "main": "worker/main.mjs",
@@ -23,6 +23,9 @@
   "capabilities": [
     {
       "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:write"
     }
   ]
 }
