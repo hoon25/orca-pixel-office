@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "pixel-office",
+  "name": "Pixel Office",
+  "version": "0.1.0",
+  "description": "A 2D pixel-art office that shows each Orca bot's live status: working, needs you, done or idle.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "office",
+        "title": "Pixel Office",
+        "icon": "bot",
+        "entry": "panel.html"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "agent:read"
+    }
+  ]
+}
