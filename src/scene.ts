@@ -15,33 +15,38 @@ import {
   PLANT,
   ROOM,
   TORSO,
+  WORKER,
   Z_BIG,
   Z_SMALL
 } from './sprites'
 
 /** The room is two desks wide, so it fits a narrow side panel. */
 const COLUMNS = 2
-/** One desk's square of floor. */
+/** How wide one desk's patch of floor is. */
 export const CELL = 48
+/** How tall it is: the desk, then floor for the panel's name tag and work line. */
+export const ROW = 64
+/** Where the name tag starts in a patch, just under the desk. */
+export const LABEL_Y = 40
 export const WIDTH = COLUMNS * CELL
 const WALL = 24
 const TILE = 16
 
 export function roomHeight(botCount: number): number {
-  return WALL + Math.max(1, Math.ceil(botCount / COLUMNS)) * CELL
+  return WALL + Math.max(1, Math.ceil(botCount / COLUMNS)) * ROW
 }
 
-/** The top-left corner of the floor square bot number `index` sits in. */
+/** The top-left corner of the patch of floor bot number `index` sits in. */
 export function cellOrigin(index: number): { x: number; y: number } {
-  return { x: (index % COLUMNS) * CELL, y: WALL + Math.floor(index / COLUMNS) * CELL }
+  return { x: (index % COLUMNS) * CELL, y: WALL + Math.floor(index / COLUMNS) * ROW }
 }
 
-/** Which bot's square holds the pixel (x, y), or -1. */
+/** Which bot's patch holds the pixel (x, y), or -1. */
 export function botAt(botCount: number, x: number, y: number): number {
   if (x < 0 || x >= WIDTH || y < WALL) {
     return -1
   }
-  const index = Math.floor((y - WALL) / CELL) * COLUMNS + Math.floor(x / CELL)
+  const index = Math.floor((y - WALL) / ROW) * COLUMNS + Math.floor(x / CELL)
   return index < botCount ? index : -1
 }
 
@@ -120,13 +125,20 @@ function drawBot(ctx: CanvasRenderingContext2D, bot: Bot, index: number, tick: n
       drawSprite(ctx, Z_BIG, x + 41, y + 1, palette)
     }
   }
+
+  // Workers the bot handed work to stand right of its desk for as long as they work. There is
+  // room for two; the tooltip names every one.
+  const workers = bot.items.reduce((count, item) => count + item.workers.length, 0)
+  for (let i = 0; i < Math.min(workers, 2); i++) {
+    drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], x + 41, y + 29 - i * 12, palette)
+  }
 }
 
 /** Paints the whole room for animation step `tick`; a step is about a sixth of a second. */
 export function drawOffice(ctx: CanvasRenderingContext2D, bots: readonly Bot[], tick: number): void {
   drawRoom(ctx, roomHeight(bots.length))
   bots.forEach((bot, index) => drawBot(ctx, bot, index, tick))
-  // An empty square beside the last desk gets a plant.
+  // An empty patch beside the last desk gets a plant.
   if (bots.length % COLUMNS === 1) {
     const { x, y } = cellOrigin(bots.length)
     drawSprite(ctx, PLANT, x + 19, y + 22, ROOM)
