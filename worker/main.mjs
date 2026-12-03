@@ -19,6 +19,9 @@ const DONE_SHOWN_MS = 10 * 60 * 1000
 /** How much of a chat's last request and answer the panel gets: enough to tell the work apart. */
 const CHAT_TEXT_MAX = 120
 
+/** Closed items read per page when looking for the last one closed. */
+const CLOSED_PAGE = 20
+
 /** Which open item a bot shows first. */
 const STATUS_ORDER = ['needs_you', 'in_progress', 'waiting', 'planned']
 
@@ -132,6 +135,7 @@ function itemOf(item, botId, workers) {
   return {
     title: item.title,
     status: item.status,
+    ask: askOf(item),
     // A bot can also make an item in another of its own chats; that is not a handover.
     from: item.madeBy && item.madeBy.botId !== botId ? item.madeBy.name : null,
     workers: workingLinks(item).map((link) => ({
@@ -161,6 +165,49 @@ function gist(text, max) {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
+/**
+ * What a `needs_you` item asks its owner: the question's gist (or its text's first line) and how
+ * many decisions it holds. Orca leaves `decisions` out when there are none.
+ * @param {any} item
+ * @returns {import('../src/protocol').Ask | null}
+ */
+function askOf(item) {
+  const question = item.status === 'needs_you' ? item.question : null
+  if (!question) {
+    return null
+  }
+  return {
+    text: gist(question.gist || question.text, CHAT_TEXT_MAX),
+    decisions: question.decisions?.length ?? 0
+  }
+}
+
+/**
+ * The item the bot closed last, done or canceled. Items come newest change first and an item
+ * changes when it closes, so a page whose last row changed before the latest close found so far
+ * holds nothing closed later: usually one page is enough.
+ * @param {string} name the bot's name
+ * @returns {Promise<import('../src/protocol').Closed | null>}
+ */
+async function lastClosed(name) {
+  let best = null
+  let cursor = null
+  do {
+    const page = await orcaJson(
+      'bot', 'item', 'list', '--bot', name, '--status', 'done,canceled', '--limit', String(CLOSED_PAGE),
+      ...(cursor ? ['--cursor', cursor] : [])
+    )
+    for (const item of page.items) {
+      if (typeof item.closedAt === 'number' && item.closedAt > (best?.closedAt ?? 0)) {
+        best = item
+      }
+    }
+    const last = page.items.at(-1)
+    cursor = best && last && last.updatedAt < best.closedAt ? null : page.nextCursor
+  } while (cursor)
+  return best && { title: best.title, closedAt: best.closedAt, note: gist(best.closeNote, CHAT_TEXT_MAX) }
+}
+
 /** @param {any} item */
 function workingLinks(item) {
   return item.links.filter((link) => link.kind === 'dispatch' && link.state === 'working')
@@ -176,10 +223,12 @@ function unreadable(bot, error) {
   return {
     id: bot.id,
     name: bot.name,
-    purpose: bot.specialty ?? '',
     activity: 'idle',
     needsYou: false,
     needsSince: null,
+    lastActivityAt: null,
+    lastClosed: null,
+    lastSaid: '',
     items: [],
     chats: [],
     avatar: null,
@@ -236,19 +285,29 @@ async function readBot(bot, agents, avatars) {
     .map((item) => item.updatedAt ?? item.lastActivityAt)
     .concat(stuck.map((agent) => agent.updatedAt))
     .filter((time) => typeof time === 'number')
+  const activity = activityOf(own)
+  // `blocked` and `waiting` both mean a chat needs a person; which one depends on the agent.
+  const needsYou =
+    items.some((item) => item.status === 'needs_you') ||
+    stuck.length > 0 ||
+    own.some((agent) => NEEDS_PERSON.includes(agent.state))
+  const latest = chats.reduce(
+    (newest, chat) => (typeof chat.lastActivityAt === 'number' && chat.lastActivityAt > (newest?.lastActivityAt ?? 0) ? chat : newest),
+    null
+  )
   return {
     id: bot.id,
     name: bot.name,
-    purpose: bot.specialty ?? '',
-    activity: activityOf(own),
-    // `blocked` and `waiting` both mean a chat needs a person; which one depends on the agent.
-    needsYou:
-      items.some((item) => item.status === 'needs_you') ||
-      stuck.length > 0 ||
-      own.some((agent) => NEEDS_PERSON.includes(agent.state)),
+    activity,
+    needsYou,
     // A chat waiting on its owner has no item, so it adds no time; a stuck worker counts from
     // its agent's last change.
     needsSince: waits.length > 0 ? Math.min(...waits) : null,
+    lastActivityAt: latest?.lastActivityAt ?? null,
+    // Only a bot that is done or idle shows what it closed, so only those pay for the extra read;
+    // one that fails falls back to the last answer instead of hiding the bot.
+    lastClosed: needsYou || activity === 'working' ? null : await lastClosed(bot.name).catch(() => null),
+    lastSaid: gist(latest?.lastSaid, CHAT_TEXT_MAX),
     items: open.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)),
     chats: chats
       .filter((chat) => working.has(chat.id) && !shown.has(chat.title))
