@@ -15,6 +15,16 @@ export type Item = {
   prs: { ref: string; state: string | null }[]
 }
 
+/** One of the bot's own chats whose agent is working now, whether or not an item tracks it. */
+export type Chat = {
+  /** The chat's title; null when it has none. */
+  title: string | null
+  /** The first meaningful line of the last request, without agent-mail headers, cut short. */
+  asked: string
+  /** The start of the last answer, cut short. */
+  said: string
+}
+
 export type Bot = {
   id: string
   name: string
@@ -27,6 +37,8 @@ export type Bot = {
   needsSince: number | null
   /** Open items, the one to show first: needs you, then in progress, waiting, planned. */
   items: Item[]
+  /** Its working chats, except ones an item already shows by the same title. */
+  chats: Chat[]
   /** Changes when the bot's profile image does; null when it has none. */
   avatar: number | null
   /** The workspace the bot's Home chat is in, for `office.open`; null when Orca lists no agent for it. */

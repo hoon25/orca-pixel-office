@@ -96,8 +96,8 @@ function box(className: string, x: number, y: number, width: number): HTMLElemen
 
 /**
  * A bot's row: under the desk its image, name and how long it has waited on its owner; on the
- * right the one item it shows, its pull requests, which bots handed it items, and "+N" past the
- * workers drawn there.
+ * right a chat it is working in, the one item it shows, its pull requests, which bots handed it
+ * items, and "+N" past the workers drawn there.
  */
 function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const { y } = cellOrigin(index)
@@ -123,11 +123,33 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   }
 
   const [item] = bot.items
-  if (!item) {
+  const [chat] = bot.chats
+  if (!item && !chat) {
     return labels
   }
   const work = box('work-lines', WORK_X, y + 2, WIDTH - WORK_X - 2)
+  labels.push(work)
   // The row is narrow: each line is cut to fit, and the tooltip has all of it.
+  if (chat) {
+    // The title can be vague or stale, so the request always shows too: the title gets half the line.
+    const line = element('div', 'chat', '💬')
+    if (chat.title) {
+      line.append(element('span', `title${chat.asked ? ' chat-title' : ''}`, chat.title))
+    }
+    if (chat.title && chat.asked) {
+      line.append('·')
+    }
+    if (chat.asked) {
+      line.append(element('span', 'title', chat.asked))
+    }
+    if (bot.chats.length > 1) {
+      line.append(`+${bot.chats.length - 1}`)
+    }
+    work.append(line)
+  }
+  if (!item) {
+    return labels
+  }
   const title = element('div', `work ${item.status}`)
   title.append(element('span', 'title', item.title))
   if (bot.items.length > 1) {
@@ -147,7 +169,6 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   if (givers.length > 0) {
     work.append(element('div', 'from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
   }
-  labels.push(work)
   return labels
 }
 
@@ -291,6 +312,17 @@ function showTip(event: MouseEvent): void {
     return
   }
   tip.replaceChildren(element('b', '', `${bot.name} · ${statusText(bot)}`), bot.purpose)
+  for (const chat of bot.chats) {
+    tip.append(
+      element('div', 'item', `💬 채팅에서 작업 중 · ${chat.title ?? '제목 없음'}`),
+      ...[
+        ['요청', chat.asked],
+        ['답', chat.said]
+      ]
+        .filter(([, text]) => text)
+        .map(([what, text]) => element('div', 'detail', `${what}: ${text}`))
+    )
+  }
   // Items come newest change first, so the last one needing the owner is the one waiting longest.
   const oldest = bot.items.map((item) => item.status).lastIndexOf('needs_you')
   const wait = waited(bot)
