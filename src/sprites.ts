@@ -120,6 +120,18 @@ export const WORKER: readonly Sprite[] = [
   [...WORKER_HEAD, '.CCCCCS', 'SCCCCC.', ...WORKER_LEGS]
 ]
 
+/** ❗ over a worker stopped at a permission prompt or a question. */
+export const WORKER_ALERT: Sprite = [
+  '.EEEEE.',
+  'EWWRWWE',
+  'EWWRWWE',
+  'EWWRWWE',
+  'EWWWWWE',
+  'EWWRWWE',
+  '.EEEEE.',
+  '...E...'
+]
+
 export const MUG: Sprite = ['WW.', 'WWw', 'WW.']
 
 const BUBBLE_TOP: Sprite = ['.EEEEEEEEE.']

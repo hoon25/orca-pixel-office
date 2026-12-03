@@ -1,8 +1,24 @@
-// The panel: asks the worker for the bots, animates the room, labels each desk with the bot's
-// name, profile image and current work, and shows a tooltip per bot.
+// The panel: asks the worker for the bots, animates the room, sums up their statuses on top,
+// labels each row with the bot's name, profile image, workers and current work, and shows a
+// tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
 import type { Activity, Bot, Item } from './protocol'
-import { botAt, CELL, cellOrigin, drawOffice, LABEL_Y, roomHeight, ROW, WIDTH } from './scene'
+import {
+  blinkOn,
+  botAt,
+  CELL,
+  cellOrigin,
+  drawOffice,
+  LABEL_Y,
+  roomHeight,
+  ROW,
+  shownWorkers,
+  WIDTH,
+  WORK_X,
+  workerCount,
+  workerList,
+  WORKER_STEP
+} from './scene'
 
 const ACTIVITY_LABEL: Record<Activity, string> = { working: '작업 중', done: '완료', idle: '대기 중' }
 const STATUS_LABEL: Record<Item['status'], string> = {
@@ -14,6 +30,9 @@ const STATUS_LABEL: Record<Item['status'], string> = {
 /** Items and the ✓ timeout change without an agent event, so the panel also asks on a timer. */
 const REFRESH_MS = 15_000
 const TICK_MS = 160
+/** How long a row blinks after its bot starts needing its owner. */
+const FLASH_MS = 10_000
+const MINUTE = 60_000
 
 const office = document.getElementById('office') as HTMLElement
 const canvas = document.querySelector('canvas') as HTMLCanvasElement
@@ -21,8 +40,17 @@ const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
 const labels = document.getElementById('labels') as HTMLElement
 const tip = document.getElementById('tip') as HTMLElement
 const note = document.getElementById('note') as HTMLElement
+const counts = document.getElementById('counts') as HTMLElement
+const updated = document.getElementById('updated') as HTMLElement
 
 let bots: Bot[] = []
+/** When the bots were last read, and whether the latest try failed. */
+let readAt: number | null = null
+let failed = false
+/** Which bots needed their owner at the last read; null until the first read. */
+let neededBefore: Map<string, boolean> | null = null
+/** Until when each bot that just started needing its owner blinks, by bot id. */
+const flashUntil = new Map<string, number>()
 /** Screen pixels per sprite pixel: a whole number, so sprite pixels stay square. */
 let scale = 1
 let tick = 0
@@ -44,35 +72,162 @@ function explain(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Under a desk: the bot's image and name, the one item it shows, and which bots handed it items. */
-function label(bot: Bot, index: number): HTMLElement {
-  const { x, y } = cellOrigin(index)
-  const box = element('div', 'label')
-  box.style.left = `${x * scale}px`
-  box.style.top = `${(y + LABEL_Y) * scale}px`
-  box.style.width = `${CELL * scale}px`
+/** How long a bot has waited on its owner, once it is half an hour; two hours or more is `long`. */
+function waited(bot: Bot): { text: string; long: boolean } | null {
+  if (bot.needsSince === null) {
+    return null
+  }
+  const minutes = Math.floor((Date.now() - bot.needsSince) / MINUTE)
+  if (minutes < 30) {
+    return null
+  }
+  const text =
+    minutes < 60 ? `${minutes}분` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}시간` : `${Math.floor(minutes / (24 * 60))}일`
+  return { text, long: minutes >= 120 }
+}
+
+/** A box of lines placed over the room, in sprite pixels. */
+function box(className: string, x: number, y: number, width: number): HTMLElement {
+  const node = element('div', `label ${className}`)
+  node.style.left = `${x * scale}px`
+  node.style.top = `${y * scale}px`
+  node.style.width = `${width * scale}px`
+  return node
+}
+
+/**
+ * A bot's row: under the desk its image, name and how long it has waited on its owner; on the
+ * right a chat it is working in, the one item it shows, its pull requests, which bots handed it
+ * items, and "+N" past the workers drawn there.
+ */
+function rowLabels(bot: Bot, index: number): HTMLElement[] {
+  const { y } = cellOrigin(index)
+  const tag = box('tag', 0, y + LABEL_Y, CELL)
   const name = element('div', 'name', bot.name)
   const avatar = avatars.get(avatarKey(bot))
   if (avatar?.src) {
     name.prepend(avatar)
   }
-  box.append(name)
+  const wait = waited(bot)
+  if (wait) {
+    name.append(element('span', wait.long ? 'since long' : 'since', wait.text))
+  }
+  tag.append(name)
+  const labels = [tag]
+  if (bot.error) {
+    tag.classList.add('unreadable')
+    tag.append(element('div', 'unread', '정보를 못 읽음'))
+    return labels
+  }
+
+  // Under the workers, so a stopped one shows without hovering.
+  const stuck = workerList(bot).filter((worker) => worker.waiting).length
+  if (stuck > 0) {
+    const waiting = box('tag work-lines', WORK_X, y + LABEL_Y, WIDTH - WORK_X - 2)
+    waiting.append(element('div', 'approval', `승인 대기${stuck > 1 ? ` ${stuck}` : ''}`))
+    labels.push(waiting)
+  }
+
+  const workers = workerCount(bot)
+  const drawn = shownWorkers(bot)
+  if (workers > drawn) {
+    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + 31, WIDTH - WORK_X - drawn * WORKER_STEP)
+    more.append(element('div', 'more', `+${workers - drawn}`))
+    labels.push(more)
+  }
+
   const [item] = bot.items
-  if (item) {
-    // The room is narrow: the title is cut to fit, and the tooltip has all of it.
-    const work = element('div', `work ${item.status}`)
-    work.append(element('span', 'title', item.title))
-    if (bot.items.length > 1) {
-      work.append(`+${bot.items.length - 1}`)
+  const [chat] = bot.chats
+  if (!item && !chat) {
+    return labels
+  }
+  const work = box('work-lines', WORK_X, y + 2, WIDTH - WORK_X - 2)
+  labels.push(work)
+  // The row is narrow: each line is cut to fit, and the tooltip has all of it.
+  if (chat) {
+    // The title can be vague or stale, so the request always shows too: the title gets half the line.
+    const line = element('div', 'chat', '💬')
+    if (chat.title) {
+      line.append(element('span', `title${chat.asked ? ' chat-title' : ''}`, chat.title))
     }
-    box.append(work)
-    // Counts the items behind "+N" too, so a handover shows without hovering.
-    const givers = bot.items.flatMap((open) => open.from ?? [])
-    if (givers.length > 0) {
-      box.append(element('div', 'from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
+    if (chat.title && chat.asked) {
+      line.append('·')
+    }
+    if (chat.asked) {
+      line.append(element('span', 'title', chat.asked))
+    }
+    if (bot.chats.length > 1) {
+      line.append(`+${bot.chats.length - 1}`)
+    }
+    work.append(line)
+  }
+  if (!item) {
+    return labels
+  }
+  const title = element('div', `work ${item.status}`)
+  title.append(element('span', 'title', item.title))
+  if (bot.items.length > 1) {
+    title.append(`+${bot.items.length - 1}`)
+  }
+  work.append(title)
+  // Like the handovers below, from every open item, not only the one shown.
+  const prs = [...new Map(bot.items.flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()]
+  if (prs.length > 0) {
+    const text = prs.map((pr) => `#${pr.ref.split('#').pop()}${pr.state ? ` ${pr.state.toLowerCase()}` : ''}`)
+    const line = element('div', 'pr')
+    line.append(element('span', 'title', `PR ${text.join(' · ')}`))
+    work.append(line)
+  }
+  // Counts the items behind "+N" too, so a handover shows without hovering.
+  const givers = bot.items.flatMap((open) => open.from ?? [])
+  if (givers.length > 0) {
+    work.append(element('div', 'from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
+  }
+  return labels
+}
+
+/** The line on top: how many bots are in each status, as the tooltips name them. */
+function renderCounts(): void {
+  const tally = { needs: 0, working: 0, done: 0, idle: 0, unread: 0 }
+  for (const bot of bots) {
+    tally[bot.error ? 'unread' : bot.needsYou ? 'needs' : bot.activity === 'working' ? 'working' : bot.activity]++
+  }
+  const parts: (string | HTMLElement)[] = []
+  if (tally.needs > 0) {
+    parts.push(element('span', 'needs', `❗ 확인 필요 ${tally.needs}`))
+  }
+  for (const [count, text] of [
+    [tally.working, '작업 중'],
+    [tally.done, '완료'],
+    [tally.idle, '대기']
+  ] as const) {
+    if (count > 0) {
+      parts.push(`${text} ${count}`)
     }
   }
-  return box
+  if (tally.needs + tally.working + tally.done + tally.unread === 0) {
+    parts.splice(0, parts.length, '모두 대기 중')
+  }
+  // A bot that could not be read is not counted as idle.
+  if (tally.unread > 0) {
+    parts.push(element('span', 'unread', `못 읽음 ${tally.unread}`))
+  }
+  counts.replaceChildren(...parts.flatMap((part, i) => (i === 0 ? [part] : [' · ', part])))
+}
+
+/** Runs every animation step: the age of the last read, and the needs-you count's blink. */
+function renderClock(): void {
+  const now = Date.now()
+  for (const [id, until] of flashUntil) {
+    if (until <= now) {
+      flashUntil.delete(id)
+    }
+  }
+  const age = readAt === null ? null : Math.floor((now - readAt) / MINUTE)
+  const ago = age === null ? '' : age < 1 ? '방금' : `${age}분 전`
+  updated.textContent = failed ? (age === null ? '갱신 실패' : `갱신 실패 · ${ago} 상태`) : ago
+  updated.classList.toggle('failed', failed)
+  counts.querySelector('.needs')?.classList.toggle('dim', flashUntil.size > 0 && !blinkOn(tick))
 }
 
 function layout(): void {
@@ -83,8 +238,25 @@ function layout(): void {
   office.style.width = `${WIDTH * scale}px`
   // The labels and the tooltip grow a little with a wide room, so they stay readable beside it.
   office.style.fontSize = `${Math.max(12, 6 + 2 * scale)}px`
-  labels.replaceChildren(...bots.map(label))
-  drawOffice(ctx, bots, tick)
+  labels.replaceChildren(...bots.flatMap(rowLabels))
+  renderCounts()
+  draw()
+}
+
+function draw(): void {
+  renderClock()
+  drawOffice(ctx, bots, tick, new Set(flashUntil.keys()))
+}
+
+/** Rows whose bot started needing its owner since the last read blink; the first read blinks none. */
+function noteNewNeeds(): void {
+  const now = Date.now()
+  for (const bot of bots) {
+    if (bot.needsYou && neededBefore?.get(bot.id) === false) {
+      flashUntil.set(bot.id, now + FLASH_MS)
+    }
+  }
+  neededBefore = new Map(bots.map((bot) => [bot.id, bot.needsYou]))
 }
 
 /** Asks for each profile image the panel does not have yet, one request per bot. */
@@ -110,6 +282,9 @@ function loadAvatars(): void {
 
 /** A bot waiting on its owner can be working meanwhile; the tooltip then says both. */
 function statusText(bot: Bot): string {
+  if (bot.error) {
+    return '정보를 못 읽음'
+  }
   if (!bot.needsYou) {
     return ACTIVITY_LABEL[bot.activity]
   }
@@ -127,8 +302,12 @@ async function refresh(): Promise<void> {
   loading = true
   try {
     bots = (await orca.plugin.request('office.bots')).bots
+    readAt = Date.now()
+    failed = false
+    noteNewNeeds()
     note.textContent = bots.length === 0 ? '봇이 없습니다. Orca에서 봇을 만들면 여기에 자리가 생깁니다.' : ''
   } catch (error) {
+    failed = true
     note.textContent = `봇 상태를 읽지 못했습니다: ${explain(error)}`
   }
   loading = false
@@ -154,17 +333,35 @@ function showTip(event: MouseEvent): void {
     return
   }
   tip.replaceChildren(element('b', '', `${bot.name} · ${statusText(bot)}`), bot.purpose)
-  for (const item of bot.items) {
-    const details = [
-      ...(item.from ? [`${item.from}에게서 받음`] : []),
-      ...item.workers.map((title) => `워커 작업 중: ${title}`),
-      ...item.prs.map((pr) => `PR ${pr.ref}${pr.state ? ` (${pr.state})` : ''}`)
-    ]
+  if (bot.error) {
+    tip.append(element('div', 'detail', `이유: ${bot.error}`))
+  }
+  for (const chat of bot.chats) {
     tip.append(
-      element('div', 'item', `${STATUS_LABEL[item.status]} · ${item.title}`),
-      ...details.map((detail) => element('div', 'detail', detail))
+      element('div', 'item', `💬 채팅에서 작업 중 · ${chat.title ?? '제목 없음'}`),
+      ...[
+        ['요청', chat.asked],
+        ['답', chat.said]
+      ]
+        .filter(([, text]) => text)
+        .map(([what, text]) => element('div', 'detail', `${what}: ${text}`))
     )
   }
+  // Items come newest change first, so the last one needing the owner is the one waiting longest.
+  const oldest = bot.items.map((item) => item.status).lastIndexOf('needs_you')
+  const wait = waited(bot)
+  bot.items.forEach((item, i) => {
+    const details = [
+      ...(item.from ? [`${item.from}에게서 받음`] : []),
+      ...item.workers.map((worker) => `${worker.waiting ? '워커 승인 대기' : '워커 작업 중'}: ${worker.title}`),
+      ...item.prs.map((pr) => `PR ${pr.ref}${pr.state ? ` (${pr.state})` : ''}`)
+    ]
+    const since = i === oldest && wait ? ` (${wait.text}째)` : ''
+    tip.append(
+      element('div', 'item', `${STATUS_LABEL[item.status]} · ${item.title}${since}`),
+      ...details.map((detail) => element('div', 'detail', detail))
+    )
+  })
   if (bot.workspaceId) {
     tip.append(element('div', 'hint', '클릭하면 이 봇의 워크스페이스를 엽니다.'))
   }
@@ -187,7 +384,7 @@ canvas.addEventListener('click', (event) => {
 // A timer, not requestAnimationFrame: the room keeps moving while Orca's window is in the background.
 setInterval(() => {
   tick++
-  drawOffice(ctx, bots, tick)
+  draw()
 }, TICK_MS)
 setInterval(() => void refresh(), REFRESH_MS)
 window.addEventListener('resize', layout)
