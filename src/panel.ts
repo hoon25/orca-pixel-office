@@ -44,7 +44,7 @@ function explain(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Under a desk: the bot's image and name, then the one item it shows and who handed it over. */
+/** Under a desk: the bot's image and name, the one item it shows, and which bots handed it items. */
 function label(bot: Bot, index: number): HTMLElement {
   const { x, y } = cellOrigin(index)
   const box = element('div', 'label')
@@ -66,8 +66,10 @@ function label(bot: Bot, index: number): HTMLElement {
       work.append(`+${bot.items.length - 1}`)
     }
     box.append(work)
-    if (item.from) {
-      box.append(element('div', 'from', `${item.from}에게서`))
+    // Counts the items behind "+N" too, so a handover shows without hovering.
+    const givers = bot.items.flatMap((open) => open.from ?? [])
+    if (givers.length > 0) {
+      box.append(element('div', 'from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
     }
   }
   return box
