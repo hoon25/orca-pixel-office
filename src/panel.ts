@@ -72,6 +72,17 @@ function explain(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** A number of minutes in the largest whole unit: `30분`, `2시간`, `1일`. */
+function span(minutes: number): string {
+  return minutes < 60 ? `${minutes}분` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}시간` : `${Math.floor(minutes / (24 * 60))}일`
+}
+
+/** How long ago a time (ms) was: `방금` under a minute, then `N분 전` and up. */
+function ago(time: number): string {
+  const minutes = Math.floor((Date.now() - time) / MINUTE)
+  return minutes < 1 ? '방금' : `${span(minutes)} 전`
+}
+
 /** How long a bot has waited on its owner, once it is half an hour; two hours or more is `long`. */
 function waited(bot: Bot): { text: string; long: boolean } | null {
   if (bot.needsSince === null) {
@@ -81,9 +92,7 @@ function waited(bot: Bot): { text: string; long: boolean } | null {
   if (minutes < 30) {
     return null
   }
-  const text =
-    minutes < 60 ? `${minutes}분` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}시간` : `${Math.floor(minutes / (24 * 60))}일`
-  return { text, long: minutes >= 120 }
+  return { text: span(minutes), long: minutes >= 120 }
 }
 
 /** A box of lines placed over the room, in sprite pixels. */
@@ -319,11 +328,56 @@ async function refresh(): Promise<void> {
   }
 }
 
+/** A tooltip line whose text stops at two lines; `tail` (a count, a time) stays whole after it. */
+function lead(className: string, text: string, tail = ''): HTMLElement {
+  const line = element('div', `lead ${className}`)
+  line.append(element('span', 'clamp', text))
+  if (tail) {
+    line.append(element('span', 'tail', tail))
+  }
+  return line
+}
+
+/**
+ * The tooltip's first lines after the name, by status: what a bot needing its owner asks (or
+ * that a worker is stopped at a prompt), and what a done or idle bot closed last or last said.
+ * A working bot needs none: its chats come first anyway.
+ */
+function leadLines(bot: Bot): HTMLElement[] {
+  if (bot.error) {
+    return []
+  }
+  if (bot.needsYou) {
+    return [
+      ...bot.items.flatMap((item) =>
+        item.ask ? [lead('needs', `❗ ${item.ask.text}`, item.ask.decisions > 0 ? `· 질문 ${item.ask.decisions}개` : '')] : []
+      ),
+      ...workerList(bot)
+        .filter((worker) => worker.waiting)
+        .map((worker) => lead('needs', `❗ 워커 승인 대기 · ${worker.title}`))
+    ]
+  }
+  if (bot.activity === 'working') {
+    return []
+  }
+  if (bot.lastClosed) {
+    const { title, closedAt, note } = bot.lastClosed
+    return [
+      lead('', `최근 닫은 일 · ${title}`, `(${ago(closedAt)})`),
+      ...(note ? [element('div', 'detail', `메모: ${note}`)] : [])
+    ]
+  }
+  return bot.lastSaid ? [lead('', `마지막 답 · ${bot.lastSaid}`)] : []
+}
+
 function botUnder(event: MouseEvent): number {
   return botAt(bots.length, event.offsetX / scale, event.offsetY / scale)
 }
 
-/** Hovering a bot shows its name, status, purpose and every open item in full under its desk. */
+/**
+ * Hovering a bot shows its name, status and last activity, what matters most for that status,
+ * then every open item in full under its desk.
+ */
 function showTip(event: MouseEvent): void {
   const index = botUnder(event)
   const bot = bots[index]
@@ -332,7 +386,8 @@ function showTip(event: MouseEvent): void {
   if (!bot) {
     return
   }
-  tip.replaceChildren(element('b', '', `${bot.name} · ${statusText(bot)}`), bot.purpose)
+  const active = bot.lastActivityAt === null ? '' : ` · 마지막 활동 ${ago(bot.lastActivityAt)}`
+  tip.replaceChildren(element('b', '', `${bot.name} · ${statusText(bot)}${active}`), ...leadLines(bot))
   if (bot.error) {
     tip.append(element('div', 'detail', `이유: ${bot.error}`))
   }

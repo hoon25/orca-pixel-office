@@ -182,9 +182,31 @@
       #tip b {
         display: block;
       }
-      #tip .item {
+      #tip .item,
+      #tip .lead {
         margin-top: 4px;
         font-weight: 600;
+      }
+      #tip .lead {
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+      }
+      #tip .lead.needs {
+        color: #e5484d;
+      }
+      #tip .tail {
+        flex: none;
+      }
+      /* A long question, answer or note stops at two lines instead of covering the room. */
+      #tip .clamp,
+      #tip .detail {
+        min-width: 0;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
       }
       #tip .detail,
       #tip .hint {

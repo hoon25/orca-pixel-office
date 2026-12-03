@@ -3,10 +3,29 @@
 /** What the bot's own chats are doing; `done` lasts a while after it finishes, then it is `idle`. */
 export type Activity = 'working' | 'done' | 'idle'
 
+/** What a `needs_you` item asks its owner. */
+export type Ask = {
+  /** The question's gist, or the first line of its text, cut short. */
+  text: string
+  /** How many separate decisions it asks for; 0 when it asks none. */
+  decisions: number
+}
+
+/** The item a bot closed last, done or canceled. */
+export type Closed = {
+  title: string
+  /** When it was closed (ms). */
+  closedAt: number
+  /** The first line of the note it was closed with, cut short; empty when it has none. */
+  note: string
+}
+
 /** Something a bot tracks for its owner and has not closed yet. */
 export type Item = {
   title: string
   status: 'needs_you' | 'in_progress' | 'waiting' | 'planned'
+  /** What it asks its owner; null unless it is `needs_you` with a question. */
+  ask: Ask | null
   /** The name of the bot that handed the item over, when another bot made it. */
   from: string | null
   /** The workers still working on it; `waiting` when one is stopped at a permission prompt or question. */
@@ -28,13 +47,17 @@ export type Chat = {
 export type Bot = {
   id: string
   name: string
-  /** What the bot is for: the first paragraph of its SOUL.md. */
-  purpose: string
   activity: Activity
   /** An item, a chat or a worker of the bot is waiting on its owner; a bot can be working meanwhile. */
   needsYou: boolean
   /** When the oldest `needs_you` item or waiting worker started waiting (ms); null when none does. */
   needsSince: number | null
+  /** The latest `lastActivityAt` of its chats (ms); null when none has one. */
+  lastActivityAt: number | null
+  /** Read only when the bot is done or idle and does not need its owner; null otherwise or when it closed nothing. */
+  lastClosed: Closed | null
+  /** The start of its most recently active chat's last answer, cut short. */
+  lastSaid: string
   /** Open items, the one to show first: needs you, then in progress, waiting, planned. */
   items: Item[]
   /** Its working chats, except ones an item already shows by the same title. */
