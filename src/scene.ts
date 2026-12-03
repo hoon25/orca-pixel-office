@@ -12,21 +12,22 @@ import {
   LAPTOP,
   MUG,
   OUTFITS,
-  PLANT,
+  rect,
   ROOM,
   TORSO,
   WORKER,
   WORKER_ALERT,
   Z_BIG,
-  Z_SMALL
+  Z_SMALL,
+  type Palette
 } from './sprites'
+import type { Theme } from './themes'
 
 /**
  * One bot per row, top to bottom: its desk on the left, its workers and work on the right.
- * The room is as wide as the panel allows, between these; what it gains goes to the work.
+ * The room is as wide as the panel, at least this; what it gains goes to the work.
  */
 const MIN_WIDTH = 96
-const MAX_WIDTH = 240
 /** How wide the desk's part of a row is. */
 export const CELL = 48
 /** How tall a row is: the desk, then floor for the panel's name tag. */
@@ -52,7 +53,7 @@ export function scaleFor(panelWidth: number): number {
 
 /** How wide the room is (sprite pixels) for a panel this wide at `scale`. */
 export function roomWidth(panelWidth: number, scale: number): number {
-  return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.floor(panelWidth / scale)))
+  return Math.max(MIN_WIDTH, Math.floor(panelWidth / scale))
 }
 
 function workerSlots(width: number): number {
@@ -82,36 +83,16 @@ export function blinkOn(tick: number): boolean {
   return Math.floor(tick / 3) % 2 === 0
 }
 
-function rect(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
-  ctx.fillStyle = color
-  ctx.fillRect(x, y, w, h)
-}
-
-function drawRoom(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  rect(ctx, '#ece5d8', 0, 0, width, WALL)
-  rect(ctx, '#ddd4c3', 0, WALL - 5, width, 2)
-  rect(ctx, '#8b7b6b', 0, WALL - 3, width, 3)
+function drawRoom(ctx: CanvasRenderingContext2D, width: number, height: number, theme: Theme, colors: Palette): void {
+  rect(ctx, theme.wall, 0, 0, width, WALL)
+  rect(ctx, theme.trim, 0, WALL - 5, width, 2)
+  rect(ctx, theme.skirting, 0, WALL - 3, width, 3)
   for (let y = WALL; y < height; y += TILE) {
     for (let x = 0; x < width; x += TILE) {
-      rect(ctx, ((x + y - WALL) / TILE) % 2 === 0 ? '#9fb2c6' : '#95a8bd', x, y, TILE, TILE)
+      rect(ctx, theme.floor[((x + y - WALL) / TILE) % 2], x, y, TILE, TILE)
     }
   }
-  // A window: frame, sky, a cloud, the cross bars.
-  rect(ctx, '#ffffff', 8, 3, 22, 14)
-  rect(ctx, '#9fd3f5', 10, 5, 18, 10)
-  rect(ctx, '#ffffff', 13, 8, 6, 2)
-  rect(ctx, '#ffffff', 15, 7, 3, 1)
-  rect(ctx, '#ffffff', 18, 5, 2, 10)
-  rect(ctx, '#ffffff', 10, 9, 18, 1)
-  // A whiteboard with a few notes on it, at the right end.
-  const board = width - 42
-  rect(ctx, '#6b7a8f', board, 3, 34, 14)
-  rect(ctx, '#ffffff', board + 1, 4, 32, 12)
-  rect(ctx, '#4f7cff', board + 4, 7, 12, 1)
-  rect(ctx, '#e5484d', board + 4, 10, 18, 1)
-  rect(ctx, '#2fa36b', board + 4, 13, 9, 1)
-  // A plant in the middle, standing on the skirting.
-  drawSprite(ctx, PLANT, Math.floor((width - PLANT[0].length) / 2), WALL - 14, ROOM)
+  theme.decorate(ctx, width, colors)
 }
 
 function drawBot(
@@ -120,7 +101,8 @@ function drawBot(
   index: number,
   width: number,
   tick: number,
-  flashing: boolean
+  flashing: boolean,
+  colors: Palette
 ): void {
   const { x, y } = cellOrigin(index)
   if (flashing && blinkOn(tick)) {
@@ -128,12 +110,12 @@ function drawBot(
   }
   if (bot.error) {
     // Nothing about the bot could be read: an empty desk.
-    drawSprite(ctx, DESK, x + 8, y + 25, ROOM)
-    drawSprite(ctx, MUG, x + 10, y + 23, ROOM)
-    drawSprite(ctx, LAPTOP, x + 20, y + 21, ROOM)
+    drawSprite(ctx, DESK, x + 8, y + 25, colors)
+    drawSprite(ctx, MUG, x + 10, y + 23, colors)
+    drawSprite(ctx, LAPTOP, x + 20, y + 21, colors)
     return
   }
-  const palette = { ...ROOM, ...OUTFITS[index % OUTFITS.length] }
+  const palette = { ...colors, ...OUTFITS[index % OUTFITS.length] }
   const asleep = bot.activity === 'idle' && !bot.needsYou
   // A dozing head hangs low and nods slowly.
   const headY = y + 10 + (asleep ? 1 + (Math.floor(tick / 6) % 2) : 0)
@@ -215,16 +197,18 @@ export function shownWorkers(bot: Bot, width: number): number {
 }
 
 /**
- * Paints the whole room, `width` wide, for animation step `tick`; a step is about a sixth of a second.
- * The rows of the bots in `flashing` blink.
+ * Paints the whole room, `width` wide, in `theme` for animation step `tick`; a step is about a
+ * sixth of a second. The rows of the bots in `flashing` blink.
  */
 export function drawOffice(
   ctx: CanvasRenderingContext2D,
   bots: readonly Bot[],
   width: number,
   tick: number,
-  flashing: ReadonlySet<string>
+  flashing: ReadonlySet<string>,
+  theme: Theme
 ): void {
-  drawRoom(ctx, width, roomHeight(bots.length))
-  bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id)))
+  const colors = { ...ROOM, ...theme.colors }
+  drawRoom(ctx, width, roomHeight(bots.length), theme, colors)
+  bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id), colors))
 }

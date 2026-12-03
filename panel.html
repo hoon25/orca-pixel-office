@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <style>
-      /* Orca injects its colors as --orca-* variables; the room keeps its own palette. */
+      /* Orca injects its colors as --orca-* variables; the room keeps its own palette, per theme. */
       body {
         /* No padding: the panel scales the room to the body's full width. */
         margin: 0;
@@ -101,7 +101,7 @@
       /* A bot whose chats and items could not be read: its name, greyed. */
       .label.unreadable > * {
         color: #4b5059;
-        background: rgba(255, 255, 255, 0.55);
+        background: rgba(255, 255, 255, 0.7);
       }
       .unread {
         font-size: 0.84em;
@@ -116,7 +116,7 @@
         font-weight: 600;
         line-height: 1.3;
         color: #ffffff;
-        background: rgba(229, 72, 77, 0.92);
+        background: #c62828;
       }
       .more {
         font-size: 0.84em;
@@ -171,7 +171,7 @@
       .label > .from {
         line-height: 1.3;
         color: #ffffff;
-        background: rgba(79, 124, 255, 0.9);
+        background: #3358d4;
       }
       #tip {
         position: absolute;

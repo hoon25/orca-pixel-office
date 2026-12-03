@@ -21,6 +21,7 @@ import {
   WORKER_STEP,
   WORKER_Y
 } from './scene'
+import { themeFor } from './themes'
 
 const ACTIVITY_LABEL: Record<Activity, string> = { working: '작업 중', done: '완료', idle: '대기 중' }
 const STATUS_LABEL: Record<Item['status'], string> = {
@@ -58,6 +59,8 @@ let scale = 1
 /** How wide the room is, in sprite pixels: as wide as the panel, within limits. */
 let width = 96
 let tick = 0
+/** The room's looks, from the `theme` setting. */
+let theme = themeFor(null)
 /** Profile images by bot and image version, kept so each is asked for and decoded once. */
 const avatars = new Map<string, HTMLImageElement>()
 
@@ -272,7 +275,7 @@ function fitTitles(): void {
 
 function draw(): void {
   renderClock()
-  drawOffice(ctx, bots, width, tick, new Set(flashUntil.keys()))
+  drawOffice(ctx, bots, width, tick, new Set(flashUntil.keys()), theme)
 }
 
 /** Rows whose bot started needing its owner since the last read blink; the first read blinks none. */
@@ -463,3 +466,15 @@ setInterval(() => void refresh(), REFRESH_MS)
 window.addEventListener('resize', layout)
 orca.on('agent.status.changed', () => void refresh())
 void refresh()
+
+/** Picking another theme in Settings repaints the room right away. */
+async function loadTheme(): Promise<void> {
+  theme = themeFor(await orca.settings.get('theme'))
+  draw()
+}
+orca.settings.onDidChange(({ key }) => {
+  if (key === 'theme') {
+    void loadTheme()
+  }
+})
+void loadTheme()

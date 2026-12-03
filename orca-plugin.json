@@ -18,6 +18,25 @@
         "icon": "bot",
         "entry": "panel.html"
       }
+    ],
+    "settings": [
+      {
+        "key": "theme",
+        "title": "테마",
+        "description": "방의 벽·바닥·소품·책상 색입니다. 바꾸면 패널이 바로 다시 그립니다.",
+        "type": "string",
+        "enum": [
+          "office",
+          "night",
+          "cafe"
+        ],
+        "enumLabels": [
+          "기본 사무실",
+          "야간 사무실",
+          "카페"
+        ],
+        "default": "office"
+      }
     ]
   },
   "capabilities": [
@@ -26,6 +45,9 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "settings:own"
     }
   ]
 }

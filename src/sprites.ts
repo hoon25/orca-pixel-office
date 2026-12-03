@@ -21,10 +21,16 @@ export function drawSprite(
   })
 }
 
+export function rect(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
+  ctx.fillStyle = color
+  ctx.fillRect(x, y, w, h)
+}
+
 /** Colors shared by the room and everyone in it. */
 export const ROOM: Palette = {
   S: '#f2c9a0', // skin
-  E: '#2b2b3a', // eyes, outlines, Zzz
+  E: '#2b2b3a', // eyes, outlines
+  K: '#2b2b3a', // drawn straight on the floor: Zzz, a worker's legs; a dark floor lightens it
   M: '#b5654a', // mouth
   T: '#b9814f', // desk top
   t: '#d19a66', // desk top edge
@@ -113,7 +119,7 @@ export const DESK: Sprite = [
 ]
 
 const WORKER_HEAD: Sprite = ['..YYY..', '.YYYYY.', 'YYYYYYY', '.SESES.', '.SSSSS.']
-const WORKER_LEGS: Sprite = ['.CCCCC.', '.E...E.', '.E...E.']
+const WORKER_LEGS: Sprite = ['.CCCCC.', '.K...K.', '.K...K.']
 /** A worker the bot handed work to, in the bot's shirt color; its hands take turns going up. */
 export const WORKER: readonly Sprite[] = [
   [...WORKER_HEAD, 'SCCCCC.', '.CCCCCS', ...WORKER_LEGS],
@@ -161,8 +167,8 @@ export const BUBBLE_DONE: Sprite = [
   ...BUBBLE_TAIL
 ]
 
-export const Z_SMALL: Sprite = ['EEEE', '..E.', '.E..', 'EEEE']
-export const Z_BIG: Sprite = ['EEEEE', '...E.', '..E..', '.E...', 'EEEEE']
+export const Z_SMALL: Sprite = ['KKKK', '..K.', '.K..', 'KKKK']
+export const Z_BIG: Sprite = ['KKKKK', '...K.', '..K..', '.K...', 'KKKKK']
 
 export const PLANT: Sprite = [
   '....GG....',
