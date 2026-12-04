@@ -112,12 +112,15 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
   const timers = []
   globalThis.setInterval = (fn, ms) => timers.push({ fn, ms, due: clock + ms })
 
-  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated']
+  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits']
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
-  const canvas = new FakeElement('canvas')
+  // The room (and its blinking floors) at the back; the bots, and the pointer, on the front layer.
+  const room = new FakeElement('canvas')
+  const desks = new FakeElement('canvas')
+  Object.assign(byId, { room, desks })
   globalThis.document = {
     getElementById: (id) => byId[id],
-    querySelector: (selector) => (selector === 'canvas' ? canvas : null),
+    querySelector: () => null,
     createElement: (tag) => new FakeElement(tag),
     body: { clientWidth: 400 },
     documentElement: { style: { setProperty() {} } }
@@ -160,7 +163,6 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
 
   const panel = {
     byId,
-    canvas,
     /** Replaces part of the state the stand-in CLI answers from. */
     update(change) {
       Object.assign(state, change(state) ?? {})
@@ -191,7 +193,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
     /** Moves the pointer over bot number `index`'s desk. */
     hover(index) {
       const event = { offsetX: 10 * 3, offsetY: (24 + index * 52 + 20) * 3 }
-      canvas.listeners.pointermove(event)
+      desks.listeners.pointermove(event)
     },
     /** The summary line, the tooltip (when shown) and the list under the room. */
     text() {
@@ -206,9 +208,9 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
       let seen = false
       // Three frames on, three off: six frames always include a lit one.
       for (let i = 0; i < 6; i++) {
-        canvas.calls = []
+        room.calls = []
         await panel.advance(160)
-        seen ||= canvas.calls.some(([color]) => color === '#f4a3a6')
+        seen ||= room.calls.some(([color]) => color === '#f4a3a6')
       }
       return seen
     },

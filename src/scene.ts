@@ -1,4 +1,6 @@
 // Draws the office one pixel at a time on a small grid; the panel scales it up nearest-neighbor.
+// Two layers: the room and its blinking floors at the back, the bots and their desks in front.
+// The panel puts the bots' profile images between them, at screen resolution.
 import type { Bot, Item } from './protocol'
 import {
   BUBBLE_ALERT,
@@ -48,8 +50,13 @@ const TILE = 16
 /** The floor of a row that just started needing its owner, every other blink. */
 const FLASH = '#f4a3a6'
 
-/** A bot's profile image put behind the desk in place of the pixel person, a square this wide. */
-const PORTRAIT = 16
+/**
+ * A bot's profile image sits behind its desk in place of the pixel person: a square this wide,
+ * its top-left corner this far into the bot's row (sprite pixels).
+ */
+export const PORTRAIT = 16
+export const PORTRAIT_X = 16
+export const PORTRAIT_Y = 9
 
 /** Screen pixels per sprite pixel for a panel this wide (screen pixels). */
 export function scaleFor(panelWidth: number): number {
@@ -109,12 +116,9 @@ function drawBot(
   tick: number,
   flashing: boolean,
   colors: Palette,
-  portrait: HTMLImageElement | null
+  portrait: boolean
 ): void {
   const { x, y } = cellOrigin(index)
-  if (flashing && blinkOn(tick)) {
-    rect(ctx, FLASH, 0, y, width, ROW)
-  }
   if (bot.error) {
     // Nothing about the bot could be read: an empty desk.
     drawSprite(ctx, DESK, x + 8, y + 25, colors)
@@ -128,9 +132,8 @@ function drawBot(
   const headY = y + 10 + (asleep ? 1 + (Math.floor(tick / 6) % 2) : 0)
 
   const done = bot.activity === 'done' && !bot.needsYou
-  if (portrait) {
-    drawPortrait(ctx, portrait, x + 16, y + 9)
-  } else {
+  // With a profile image, the panel shows it here, between the room and this layer.
+  if (!portrait) {
     drawSprite(ctx, TORSO, x + 16, y + 19, palette)
     const head = asleep ? HEAD_ASLEEP : done ? HEAD_HAPPY : HEAD
     drawSprite(ctx, head, x + 18, headY, palette)
@@ -192,15 +195,6 @@ function drawBot(
     })
 }
 
-/** The middle square of `image`, shrunk to PORTRAIT sprite pixels at (x, y); the panel's scaling makes it pixel art. */
-function drawPortrait(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number): void {
-  // The image's own size: `width` is its size on screen, where the name tag shows it small.
-  const { naturalWidth: width, naturalHeight: height } = image
-  const side = Math.min(width, height)
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, x, y, PORTRAIT, PORTRAIT)
-}
-
 /** The bot's workers across its items, the ones waiting on a person first. */
 export function workerList(bot: Bot): Item['workers'] {
   const workers = bot.items.flatMap((item) => item.workers)
@@ -219,20 +213,29 @@ export function shownWorkers(bot: Bot, width: number): number {
 }
 
 /**
- * Paints the whole room, `width` wide, in `theme` for animation step `tick`; a step is about a
- * sixth of a second. The rows of the bots in `flashing` blink. A bot that `portrait` gives an
- * image for sits behind its desk as that image instead of the pixel person.
+ * Paints the office, `width` wide, in `theme` for animation step `tick`; a step is about a sixth
+ * of a second. `back` gets the room, `front` (transparent) the bots, so a profile image put
+ * between them sits behind the desk. The rows of the bots in `flashing` blink. A bot for which
+ * `portrait` is true has no pixel person: the panel shows its image there.
  */
 export function drawOffice(
-  ctx: CanvasRenderingContext2D,
+  back: CanvasRenderingContext2D,
+  front: CanvasRenderingContext2D,
   bots: readonly Bot[],
   width: number,
   tick: number,
   flashing: ReadonlySet<string>,
   theme: Theme,
-  portrait: (bot: Bot) => HTMLImageElement | null
+  portrait: (bot: Bot) => boolean
 ): void {
   const colors = { ...ROOM, ...theme.colors }
-  drawRoom(ctx, width, roomHeight(bots.length), theme, colors)
-  bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id), colors, portrait(bot)))
+  const height = roomHeight(bots.length)
+  drawRoom(back, width, height, theme, colors)
+  front.clearRect(0, 0, width, height)
+  bots.forEach((bot, index) => {
+    if (flashing.has(bot.id) && blinkOn(tick)) {
+      rect(back, FLASH, 0, cellOrigin(index).y, width, ROW)
+    }
+    drawBot(front, bot, index, width, tick, flashing.has(bot.id), colors, portrait(bot))
+  })
 }
