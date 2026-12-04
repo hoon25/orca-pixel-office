@@ -126,6 +126,9 @@ export type Bot = {
 /** `Bot.error` when the failure gave no reason; the panel names it in its own language. */
 export const UNKNOWN_ERROR = 'unknown'
 
+/** The error a read fails with when the worker finds no `orca` CLI to run. */
+export const CLI_MISSING = 'cli-missing'
+
 declare module 'orca' {
   interface PluginRequests {
     /**

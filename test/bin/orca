@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A stand-in `orca` CLI for the tests: answers the read commands the worker runs from the JSON
-// file FAKE_ORCA_STATE names, and appends each command to FAKE_ORCA_STATE + '.calls'.
+// file FAKE_ORCA_STATE names, and appends each command to FAKE_ORCA_STATE + '.calls'. A command
+// named in the state's `hang` never answers; its process id goes to FAKE_ORCA_STATE + '.hung'.
 import { appendFileSync, readFileSync } from 'node:fs'
 
 const file = process.env.FAKE_ORCA_STATE
@@ -41,9 +42,17 @@ function answer() {
   }
 }
 
-const result = answer()
-if (result === null) {
-  console.log(JSON.stringify({ ok: false, error: { message: `fake orca: unknown command ${command}` } }))
-  process.exit(1)
+if (state.hang?.includes(command)) {
+  appendFileSync(`${file}.hung`, `${process.pid}\n`)
+  setInterval(() => {}, 60_000)
+} else {
+  reply(answer())
 }
-console.log(JSON.stringify({ ok: true, result }))
+
+function reply(result) {
+  if (result === null) {
+    console.log(JSON.stringify({ ok: false, error: { message: `fake orca: unknown command ${command}` } }))
+    process.exit(1)
+  }
+  console.log(JSON.stringify({ ok: true, result }))
+}

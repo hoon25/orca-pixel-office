@@ -2,7 +2,7 @@
 // labels each row with the bot's name, profile image, workers and current work, lists every
 // bot's open work under the room, and shows a tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
-import { type Activity, type Bot, type Decision, type HistoryItem, type Item, type Mail, type Run, UNKNOWN_ERROR } from './protocol'
+import { type Activity, type Bot, type Decision, type HistoryItem, type Item, type Mail, type Run, CLI_MISSING, UNKNOWN_ERROR } from './protocol'
 import {
   blinkOn,
   botAt,
@@ -40,6 +40,18 @@ const REFRESH_MS = 15_000
  * item sends no agent event, so without this its red would stay until the next 15-second read.
  */
 const NEEDS_CHECK_MS = 3_000
+/**
+ * How long a read may take in the worker before the panel gives up on it and says the update
+ * failed. One read runs a few `orca` commands one after another, each killed after 10 seconds in
+ * the worker, so one stuck command marks its bot as not read well before this.
+ */
+const READ_TIMEOUT_MS = 60_000
+/**
+ * The least time between reads for agent events: the first event reads at once, those in the
+ * next 3 seconds wait and are read together once they pass. The same as the quick check, so the
+ * room is never slower to follow an event than an answered item.
+ */
+const EVENT_GAP_MS = 3_000
 const TICK_MS = 160
 /** How long a row blinks after its bot starts needing its owner. */
 const FLASH_MS = 10_000
@@ -52,6 +64,8 @@ const HISTORY_CHECK_MS = 15_000
  * lands; and each bot's shrunk profile image, by `AVATAR_KEY` and the bot's id.
  */
 const LAST_READ_KEY = 'lastRead'
+/** The shape of the stored last read: one stored under another number is dropped, not drawn. */
+const LAST_READ_VERSION = 1
 const AVATAR_KEY = 'avatar:'
 /** The cards and the '+N' label end this far (screen pixels) from the panel's right edge at any scale, as the summary and the list do. */
 const EDGE = 8
@@ -793,23 +807,26 @@ let loading = false
 let stale = false
 /** Whether a whole read has landed since the panel opened. */
 let readWhole = false
+const readOptions = { timeoutMs: READ_TIMEOUT_MS }
 async function refresh(): Promise<void> {
-  // One request at a time: a burst of agent events asks once more when the current answer lands.
+  // One request at a time: anything else that asks meanwhile asks once more when the answer lands.
   if (loading) {
     stale = true
     return
   }
   loading = true
+  // This read starts after every event so far, so it covers them.
+  eventWaiting = false
   try {
     if (!readWhole) {
       // Until the first whole read lands, every bot's status shows first and its workers, Runs and
       // mail follow; a bot that started needing its owner meanwhile blinks only from the next read.
-      const first = (await orca.plugin.request('office.bots', { first: true })).bots
+      const first = (await orca.plugin.request('office.bots', { first: true }, readOptions)).bots
       await seatsRead
       showRead(first)
-      created = (await orca.plugin.request('office.rest')).bots
+      created = (await orca.plugin.request('office.rest', undefined, readOptions)).bots
     } else {
-      created = (await orca.plugin.request('office.bots')).bots
+      created = (await orca.plugin.request('office.bots', undefined, readOptions)).bots
     }
     await seatsRead
     placeBots()
@@ -818,20 +835,23 @@ async function refresh(): Promise<void> {
     stored = false
     noteNewNeeds()
     note.textContent = created.length === 0 ? T.noBots : saveError
-    orca.storage.set(LAST_READ_KEY, { bots: created, readAt }).catch(() => {})
+    orca.storage.set(LAST_READ_KEY, { version: LAST_READ_VERSION, bots: created, readAt }).catch(() => {})
     if (!readWhole) {
       readWhole = true
       forgetAvatars().catch(() => {})
     }
   } catch (error) {
     failed = true
-    note.textContent = T.readError(explain(error))
+    note.textContent = explain(error).includes(CLI_MISSING) ? T.cliMissing : T.readError(explain(error))
   }
   loading = false
   showRead()
+  // A panel hidden meanwhile reads once it is shown again.
   if (stale) {
     stale = false
-    void refresh()
+    if (!document.hidden) {
+      void refresh()
+    }
   }
 }
 
@@ -859,15 +879,58 @@ function showRead(read?: Bot[]): void {
   }
 }
 
+/** Agent events not read yet: the next read for events, or any read that starts, covers them. */
+let eventWaiting = false
+/** When the last read for agent events started. */
+let eventReadAt = -Infinity
+/** Reads for the agent events not read yet, unless one did less than `EVENT_GAP_MS` ago; each frame asks again. */
+function readEvents(): void {
+  if (!eventWaiting || loading || document.hidden || Date.now() - eventReadAt < EVENT_GAP_MS) {
+    return
+  }
+  eventReadAt = Date.now()
+  void refresh()
+}
+
+/**
+ * Whether a stored bot has every field drawing and the tooltip read, of the right kind; a stored
+ * read is drawn only when all its bots do.
+ */
+function isBot(bot: any): bot is Bot {
+  return (
+    typeof bot === 'object' &&
+    bot !== null &&
+    typeof bot.id === 'string' &&
+    typeof bot.name === 'string' &&
+    bot.activity in ACTIVITY_LABEL &&
+    typeof bot.needsYou === 'boolean' &&
+    typeof bot.snoozed === 'number' &&
+    typeof bot.lastSaid === 'string' &&
+    [bot.items, bot.chats, bot.mail, bot.runs].every(Array.isArray) &&
+    bot.items.every(
+      (item: any) =>
+        typeof item?.title === 'string' && item.status in STATUS_LABEL && Array.isArray(item.workers) && Array.isArray(item.prs)
+    ) &&
+    bot.runs.every((run: any) => Array.isArray(run?.gates))
+  )
+}
+
 /**
  * Shows the last whole read from storage, in the bots' seats, while the first read is out, its
  * age on the summary line. It is not what the first read compares with: opening the panel blinks
- * no row.
+ * no row. One stored by another version of the panel, or in a shape it does not know, is left
+ * out: the first read then shows the bots.
  */
 async function showStored(): Promise<void> {
-  const last = (await orca.storage.get(LAST_READ_KEY).catch(() => null)) as { bots: Bot[]; readAt: number } | null
+  const last = (await orca.storage.get(LAST_READ_KEY).catch(() => null)) as { version: number; bots: Bot[]; readAt: number } | null
   await seatsRead
-  if (!last || !Array.isArray(last.bots) || readAt !== null) {
+  if (
+    last?.version !== LAST_READ_VERSION ||
+    !Array.isArray(last.bots) ||
+    !last.bots.every(isBot) ||
+    typeof last.readAt !== 'number' ||
+    readAt !== null
+  ) {
     return
   }
   created = last.bots
@@ -885,7 +948,7 @@ async function checkNeeds(): Promise<void> {
   }
   checking = true
   try {
-    if ((await orca.plugin.request('office.needs')).changed) {
+    if ((await orca.plugin.request('office.needs', undefined, readOptions)).changed) {
       void refresh()
     }
   } catch {
@@ -1052,20 +1115,52 @@ labels.addEventListener('pointermove', (event) => showTip(overRoom(event as Mous
 labels.addEventListener('pointerleave', hideTip)
 labels.addEventListener('click', (event) => openWorkspace(overRoom(event as MouseEvent)))
 
-// A timer, not requestAnimationFrame: the room keeps moving while Orca's window is in the background.
-setInterval(() => {
-  tick++
-  draw()
-}, TICK_MS)
-setInterval(() => void refresh(), REFRESH_MS)
+/** The panel's timers while it is shown; none while it is hidden. */
+let timers: ReturnType<typeof setInterval>[] = []
+/** Whether the first read has landed: the quick check and the '지난 일' check wait for it. */
+let opened = false
+function startTimers(): void {
+  // A timer, not requestAnimationFrame: the room keeps moving while Orca's window is in the background.
+  timers.push(
+    setInterval(() => {
+      tick++
+      draw()
+      readEvents()
+    }, TICK_MS),
+    setInterval(() => void refresh(), REFRESH_MS)
+  )
+  if (opened) {
+    startChecks()
+  }
+}
+function startChecks(): void {
+  timers.push(setInterval(() => void checkNeeds(), NEEDS_CHECK_MS), setInterval(rereadHistories, HISTORY_CHECK_MS))
+}
+// A hidden panel draws nothing and reads nothing; shown again, it reads at once and goes on.
+document.addEventListener('visibilitychange', () => {
+  timers.forEach(clearInterval)
+  timers = []
+  if (!document.hidden) {
+    startTimers()
+    void refresh()
+  }
+})
+if (!document.hidden) {
+  startTimers()
+}
 window.addEventListener('resize', layout)
-orca.on('agent.status.changed', () => void refresh())
+orca.on('agent.status.changed', () => {
+  eventWaiting = true
+  readEvents()
+})
 void showStored()
 // The quick check and the '지난 일' check start once the first read has landed, so they do not
 // add to what runs while the panel opens.
 void refresh().then(() => {
-  setInterval(() => void checkNeeds(), NEEDS_CHECK_MS)
-  setInterval(rereadHistories, HISTORY_CHECK_MS)
+  opened = true
+  if (!document.hidden) {
+    startChecks()
+  }
 })
 
 /**

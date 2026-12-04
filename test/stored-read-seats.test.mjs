@@ -29,7 +29,7 @@ test('the stored read shows in the saved seats, hidden bots left out', async () 
     office([ALPHA, BETA, GAMMA]),
     now,
     {
-      lastRead: { bots: [ALPHA, BETA, GAMMA].map(read), readAt: now - 2 * 60_000 },
+      lastRead: { version: 1, bots: [ALPHA, BETA, GAMMA].map(read), readAt: now - 2 * 60_000 },
       seats: { order: [GAMMA.id, ALPHA.id, BETA.id], hidden: [BETA.id] }
     },
     { settled: false }

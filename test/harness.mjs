@@ -120,20 +120,32 @@ class FakeElement {
  * moves only with `advance`; the panel's timers run as it passes their times. `stored` is what the
  * plugin's storage holds before the panel opens. With `settled` false it returns as soon as the
  * panel module has loaded, before its first read lands; `settle` then waits for it. `locale` is
- * Orca's UI language as the panel's frame gets it: Korean unless a test asks for another.
+ * Orca's UI language as the panel's frame gets it: Korean unless a test asks for another. With
+ * `cli` false the worker finds no `orca` CLI at all: PATH holds an empty folder.
  */
-export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true, locale = 'ko-KR' } = {}) {
+export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true, locale = 'ko-KR', cli = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pixel-office-'))
   const file = join(dir, 'state.json')
   writeFileSync(file, JSON.stringify(state))
   writeFileSync(`${file}.calls`, '')
+  writeFileSync(`${file}.hung`, '')
   process.env.FAKE_ORCA_STATE = file
-  process.env.PATH = `${bin}:${process.env.PATH}`
+  process.env.PATH = cli ? `${bin}:${process.env.PATH}` : mkdtempSync(join(tmpdir(), 'pixel-office-path-'))
 
   let clock = now
   Date.now = () => clock
   const timers = []
-  globalThis.setInterval = (fn, ms) => timers.push({ fn, ms, due: clock + ms })
+  globalThis.setInterval = (fn, ms) => {
+    const timer = { fn, ms, due: clock + ms }
+    timers.push(timer)
+    return timer
+  }
+  globalThis.clearInterval = (timer) => {
+    const at = timers.indexOf(timer)
+    if (at !== -1) {
+      timers.splice(at, 1)
+    }
+  }
 
   const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty']
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
@@ -149,8 +161,13 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     createElement: (tag) => new FakeElement(tag),
     body: { clientWidth: 400 },
     activeElement: null,
-    documentElement: { style: { setProperty() {} } }
+    documentElement: { style: { setProperty() {} } },
+    hidden: false,
+    addEventListener: (event, handler) => {
+      documentListeners[event] = handler
+    }
   }
+  const documentListeners = {}
   const windowListeners = {}
   globalThis.window = {
     addEventListener: (event, handler) => {
@@ -277,6 +294,12 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       }
       clock = end
     },
+    /** Hides or shows the panel as the browser does: `document.hidden`, then `visibilitychange`. */
+    async setHidden(hidden) {
+      document.hidden = hidden
+      documentListeners.visibilitychange?.()
+      await settle()
+    },
     /** Delivers an Orca event as the host would. */
     async emit(event, payload) {
       for (const handler of listeners[event] ?? []) {
@@ -313,6 +336,10 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     /** The `orca` commands run so far. */
     calls() {
       return readFileSync(`${file}.calls`, 'utf8').split('\n').filter(Boolean)
+    },
+    /** The process ids of the `orca` commands that hung (`state.hang`, see test/bin/orca). */
+    hung() {
+      return readFileSync(`${file}.hung`, 'utf8').split('\n').filter(Boolean).map(Number)
     }
   }
   return panel

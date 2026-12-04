@@ -14,7 +14,7 @@ test('in English the panel shows English words, and its menu matches the manifes
     justNow: 'just now',
     needsOne: 'Needs you 1',
     stoppedTip: '❗ Worker needs approval · Write the tests',
-    stoppedTasks: '❗ Blocked',
+    stoppedTasks: 'Approval',
     gear: 'Settings',
     settingsLabel: 'Pixel Office settings',
     menu: [

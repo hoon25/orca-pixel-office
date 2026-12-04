@@ -26,7 +26,7 @@ const before = {
 
 test('the stored read shows first, honestly dated, and the first read blinks nothing', async () => {
   // Since then 오메가 started asking its owner something.
-  const panel = await openPanel(office({ itemStatus: 'needs_you' }), now, { lastRead: { bots: [before], readAt: now - 5 * 60_000 } }, { settled: false })
+  const panel = await openPanel(office({ itemStatus: 'needs_you' }), now, { lastRead: { version: 1, bots: [before], readAt: now - 5 * 60_000 } }, { settled: false })
   for (let i = 0; i < 20 && panel.byId.counts.textContent === ''; i++) {
     await new Promise((resolve) => setImmediate(resolve))
   }

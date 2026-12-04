@@ -11,8 +11,18 @@ import { shrinkPng } from './shrink.mjs'
 const run = promisify(execFile)
 
 // The CLI the running Orca ships, so it works without `orca` on PATH; PATH otherwise.
-const bundledCli = join(process.resourcesPath ?? '', 'bin', 'orca')
-const cli = existsSync(bundledCli) ? bundledCli : 'orca'
+const bundledCli = process.resourcesPath ? join(process.resourcesPath, 'bin', 'orca') : null
+const cli = bundledCli && existsSync(bundledCli) ? bundledCli : 'orca'
+
+/**
+ * How long one `orca` command may take before it is killed and counts as failed. Each answers in
+ * well under a second; this leaves room for a busy machine, and keeps a read that waits on a
+ * stuck one from holding the panel's reads up for long.
+ */
+const CLI_TIMEOUT_MS = 10_000
+
+/** What the panel gets when there is no `orca` CLI to run: `CLI_MISSING` in src/protocol.ts. */
+const CLI_MISSING = 'cli-missing'
 
 /** A bot that finished shows ✓ this long, then dozes. */
 const DONE_SHOWN_MS = 10 * 60 * 1000
@@ -58,9 +68,21 @@ async function avatarFiles() {
 /** @param {string[]} args */
 async function orcaJson(...args) {
   try {
-    const { stdout } = await run(cli, [...args, '--json'], { maxBuffer: 16 * 1024 * 1024 })
+    const { stdout } = await run(cli, [...args, '--json'], {
+      maxBuffer: 16 * 1024 * 1024,
+      timeout: CLI_TIMEOUT_MS,
+      killSignal: 'SIGKILL'
+    })
     return JSON.parse(stdout).result
   } catch (error) {
+    // No `orca` to run: the panel says so in its own words.
+    if (error.code === 'ENOENT') {
+      throw new Error(CLI_MISSING)
+    }
+    // Killed at CLI_TIMEOUT_MS (a full output buffer kills it too, with a code of its own).
+    if (error.killed && !error.code) {
+      throw new Error(`orca ${args.join(' ')}: no answer in ${CLI_TIMEOUT_MS / 1000} s`)
+    }
     // A failed command still prints its JSON, whose message says why (`No bot named …`).
     let message
     try {
