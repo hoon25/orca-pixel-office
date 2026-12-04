@@ -166,16 +166,7 @@ Orca 설정 → 플러그인 → Pixel Office의 `테마`(설정 키 `theme`)에
 
 ## 설치
 
-Orca 1.4.248 이상이 필요합니다. 이 레포는 비공개라서 먼저 레포 주인에게 GitHub 레포 접근 권한(collaborator 초대)을 받아야 합니다.
-
-### 비공개 레포 인증
-
-Orca는 플러그인을 받을 때 Orca가 도는 컴퓨터의 Git 자격 증명을 그대로 쓰고, 비밀번호를 묻지 않습니다. 다음 중 하나로 Git이 이 레포를 읽을 수 있게 해 둡니다.
-
-- HTTPS: `gh auth login`으로 GitHub에 로그인한 뒤 `gh auth setup-git`. macOS 기본 키체인(osxkeychain)이나 Git Credential Manager에 GitHub 자격 증명이 저장돼 있어도 됩니다.
-- SSH: GitHub에 등록한 키를 ssh-agent에 올려 두고, 아래 명령의 레포 자리에 `git@github.com:hoon25/orca-pixel-office.git`을 씁니다.
-
-읽지 못하면 `git_auth_failed` 오류가 나고, 어느 호스트에 어떻게 로그인할지 알려 줍니다. 토큰이나 사용자 이름이 들어간 URL은 Orca가 받지 않습니다.
+Orca 1.4.248 이상이 필요합니다. 이 레포는 공개 레포라서 따로 접근 권한이나 Git 로그인 없이 바로 설치할 수 있습니다.
 
 ### 설치하고 열기
 
