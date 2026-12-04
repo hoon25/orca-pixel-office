@@ -20,7 +20,7 @@ function answer() {
     case 'agent list':
       return { agents: state.agents }
     case 'orchestration inbox':
-      return { messages: [] }
+      return { messages: state.messages ?? [] }
     case 'orchestration run-list':
       return { runs: [] }
     case 'bot chats':

@@ -212,10 +212,10 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const card = box('card', WORK_X, y + 2, width - WORK_X - 2)
   card.dataset.row = String(index)
   labels.push(card)
-  // Toward the bot it waits on: ↑ above, ↓ below. The list below and the tooltip have every one.
+  // Toward the bot it waits on: ↑ above, ↓ below, none when it is hidden. The list below and the tooltip have every one.
   if (mail) {
     const to = bots.findIndex((other) => other.id === mail.toId)
-    const line = element('div', 'mail', `✉️${to < index ? '↑' : '↓'}`)
+    const line = element('div', 'mail', `✉️${to === -1 ? '' : to < index ? '↑' : '↓'}`)
     const more = bot.mail.length > 1 ? ` 외 ${bot.mail.length - 1}` : ''
     line.append(element('span', 'title', `${mailText(mail)}${more}`))
     card.append(line)
