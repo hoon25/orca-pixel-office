@@ -21,6 +21,7 @@ class FakeElement {
     this.offsetTop = 0
     this.offsetHeight = 0
     this.listeners = {}
+    this.attributes = {}
     this.calls = []
     const element = this
     this.classList = {
@@ -54,7 +55,23 @@ class FakeElement {
   addEventListener(event, handler) {
     this.listeners[event] = handler
   }
-  setAttribute() {}
+  setAttribute(name, value) {
+    this.attributes[name] = String(value)
+  }
+  getAttribute(name) {
+    return this.attributes[name] ?? null
+  }
+  contains(node) {
+    return node === this || [...this.descendants()].includes(node)
+  }
+  focus() {
+    document.activeElement = this
+  }
+  /** A click focuses a button, as Chromium does. */
+  click() {
+    this.focus()
+    this.listeners.click?.({ target: this })
+  }
   /** Every element under this one, depth first. */
   *descendants() {
     for (const child of this.children) {
@@ -112,8 +129,10 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
   const timers = []
   globalThis.setInterval = (fn, ms) => timers.push({ fn, ms, due: clock + ms })
 
-  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits']
+  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu']
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
+  byId.menu.hidden = true
+  byId.gear = new FakeElement('button')
   // The room (and its blinking floors) at the back; the bots, and the pointer, on the front layer.
   const room = new FakeElement('canvas')
   const desks = new FakeElement('canvas')
@@ -123,9 +142,15 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
     querySelector: () => null,
     createElement: (tag) => new FakeElement(tag),
     body: { clientWidth: 400 },
+    activeElement: null,
     documentElement: { style: { setProperty() {} } }
   }
-  globalThis.window = { addEventListener() {} }
+  const windowListeners = {}
+  globalThis.window = {
+    addEventListener: (event, handler) => {
+      windowListeners[event] = handler
+    }
+  }
   globalThis.Image = class extends FakeElement {
     constructor() {
       super('img')
@@ -145,7 +170,26 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
     on: (event, handler) => {
       ;(listeners[event] ??= []).push(handler)
     },
-    settings: { get: async () => null, onDidChange() {} }
+    settings: {
+      get: async (key) => settings.values[key] ?? null,
+      async set(key, value) {
+        settings.sets.push([key, value])
+        if (settings.refuse) {
+          throw new Error(settings.refuse)
+        }
+        changeSetting(key, value)
+      },
+      onDidChange: (handler) => settingListeners.push(handler)
+    }
+  }
+  /** What the host stores; `refuse` makes `settings.set` fail with that message. */
+  const settings = { values: {}, sets: [], refuse: null }
+  const settingListeners = []
+  function changeSetting(key, value) {
+    settings.values[key] = value
+    for (const handler of settingListeners) {
+      handler({ key })
+    }
   }
 
   /** Waits until no request is out and the panel has drawn what came back. */
@@ -163,6 +207,23 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
 
   const panel = {
     byId,
+    room,
+    settings,
+    /** Changes a setting the way Orca's Settings screen does. */
+    async setInSettings(key, value) {
+      changeSetting(key, value)
+      await settle()
+    },
+    /** Delivers a window event (`pointerdown`, `keydown`) as the browser would. */
+    async dispatch(event, payload) {
+      windowListeners[event]?.({ preventDefault() {}, ...payload })
+      await settle()
+    },
+    /** Clicks an element and waits for what it started. */
+    async click(element) {
+      element.click()
+      await settle()
+    },
     /** Replaces part of the state the stand-in CLI answers from. */
     update(change) {
       Object.assign(state, change(state) ?? {})

@@ -25,7 +25,7 @@ import {
   WORKER_STEP,
   WORKER_Y
 } from './scene'
-import { themeFor, type Theme } from './themes'
+import { themeFor, THEMES, type Theme } from './themes'
 
 const ACTIVITY_LABEL: Record<Activity, string> = { working: '작업 중', done: '완료', idle: '대기 중' }
 const STATUS_LABEL: Record<Item['status'], string> = {
@@ -62,6 +62,8 @@ const note = document.getElementById('note') as HTMLElement
 const counts = document.getElementById('counts') as HTMLElement
 const tasks = document.getElementById('tasks') as HTMLElement
 const updated = document.getElementById('updated') as HTMLElement
+const gear = document.getElementById('gear') as HTMLButtonElement
+const menu = document.getElementById('menu') as HTMLElement
 
 let bots: Bot[] = []
 /** When the bots were last read, and whether the latest try failed. */
@@ -876,9 +878,40 @@ window.addEventListener('resize', layout)
 orca.on('agent.status.changed', () => void refresh())
 void refresh()
 
+/**
+ * The gear's menu: the same settings, titles and choices as Orca's Settings → Plugins → Pixel
+ * Office (`contributes.settings` in orca-plugin.json). A pick is saved at once and the menu stays
+ * open; both places read the one stored value, so `onDidChange` below moves the check either way.
+ */
+const SETTINGS = [
+  {
+    key: 'theme',
+    title: '테마',
+    choices: [
+      ['office', '기본 사무실'],
+      ['night', '야간 사무실'],
+      ['cafe', '카페'],
+      ['workshop', '워크샵']
+    ]
+  },
+  {
+    key: 'character',
+    title: '책상 뒤 캐릭터',
+    choices: [
+      ['pixel', '픽셀 사람'],
+      ['image', '봇 이미지']
+    ]
+  }
+] as const
+/** The value each setting has now, as the menu checks it. */
+const chosen: Record<string, string> = { theme: 'office', character: 'pixel' }
+
 /** Picking another theme in Settings repaints the room right away. */
 async function loadTheme(): Promise<void> {
-  theme = themeFor(await orca.settings.get('theme'))
+  const value = await orca.settings.get('theme')
+  theme = themeFor(value)
+  chosen.theme = typeof value === 'string' ? value : 'office'
+  renderMenu()
   paintChrome(theme)
   draw()
 }
@@ -902,7 +935,10 @@ function paintChrome({ card, chips }: Theme): void {
 paintChrome(theme)
 /** Picking pixel people or bot images in Settings repaints the room right away. */
 async function loadCharacter(): Promise<void> {
-  showImages = (await orca.settings.get('character')) === 'image'
+  const value = await orca.settings.get('character')
+  showImages = value === 'image'
+  chosen.character = typeof value === 'string' ? value : 'pixel'
+  renderMenu()
   placePortraits()
   draw()
 }
@@ -915,3 +951,106 @@ orca.settings.onDidChange(({ key }) => {
 })
 void loadTheme()
 void loadCharacter()
+
+
+/** Draws the menu's rows, keeping the keyboard on the row it was on. */
+function renderMenu(): void {
+  const focused = menu.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null
+  menu.replaceChildren(
+    ...SETTINGS.map(({ key, title, choices }) => {
+      const section = element('div', 'section')
+      section.setAttribute('role', 'group')
+      section.setAttribute('aria-label', title)
+      section.append(element('p', 'section-title', title))
+      for (const [value, label] of choices) {
+        const option = element('button', 'option') as HTMLButtonElement
+        option.type = 'button'
+        option.dataset.key = key
+        option.dataset.value = value
+        option.setAttribute('role', 'menuitemradio')
+        option.setAttribute('aria-checked', String(chosen[key] === value))
+        if (key === 'theme') {
+          const { wall, skirting, floor } = THEMES[value as keyof typeof THEMES]
+          const swatch = element('span', 'swatch')
+          swatch.style.background = `linear-gradient(${wall} 45%, ${skirting} 45% 60%, ${floor[0]} 60%)`
+          option.append(swatch)
+        }
+        option.append(label)
+        option.addEventListener('click', () => void choose(key, value))
+        section.append(option)
+      }
+      return section
+    })
+  )
+  if (focused?.key && focused.value) {
+    focusOption(focused.key, focused.value)
+  }
+}
+
+/** Saves a pick; if Orca refuses it, the check goes back and the note under the room says why. */
+async function choose(key: string, value: string): Promise<void> {
+  const before = chosen[key]
+  if (before === value) {
+    return
+  }
+  chosen[key] = value
+  renderMenu()
+  try {
+    await orca.settings.set(key, value)
+  } catch (error) {
+    if (chosen[key] === value) {
+      chosen[key] = before
+      renderMenu()
+    }
+    note.textContent = `설정을 바꾸지 못했습니다: ${explain(error)}`
+  }
+}
+
+function options(): HTMLButtonElement[] {
+  return [...menu.querySelectorAll('.option')] as HTMLButtonElement[]
+}
+
+function focusOption(key: string, value: string): void {
+  if (menuOpen) {
+    options()
+      .find((option) => option.dataset.key === key && option.dataset.value === value)
+      ?.focus()
+  }
+}
+
+let menuOpen = false
+function openMenu(open: boolean): void {
+  menuOpen = open
+  menu.hidden = !open
+  gear.setAttribute('aria-expanded', String(open))
+}
+
+gear.addEventListener('click', () => {
+  openMenu(!menuOpen)
+  focusOption('theme', chosen.theme)
+})
+// A press anywhere but the menu and the gear closes it; Esc too, giving the keyboard back to the gear.
+window.addEventListener('pointerdown', (event) => {
+  const target = event.target as Node
+  if (menuOpen && !menu.contains(target) && !gear.contains(target)) {
+    openMenu(false)
+  }
+})
+window.addEventListener('keydown', (event) => {
+  if (!menuOpen) {
+    return
+  }
+  if (event.key === 'Escape') {
+    openMenu(false)
+    gear.focus()
+    return
+  }
+  const rows = options()
+  const at = rows.indexOf(document.activeElement as HTMLButtonElement)
+  const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[event.key]
+  if (next !== undefined) {
+    event.preventDefault()
+    rows[(next + rows.length) % rows.length].focus()
+  }
+})
+renderMenu()
