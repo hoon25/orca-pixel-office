@@ -123,6 +123,9 @@ export type Bot = {
   error: string | null
 }
 
+/** `Bot.error` when the failure gave no reason; the panel names it in its own language. */
+export const UNKNOWN_ERROR = 'unknown'
+
 declare module 'orca' {
   interface PluginRequests {
     /**

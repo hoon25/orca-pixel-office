@@ -2,7 +2,7 @@
 // labels each row with the bot's name, profile image, workers and current work, lists every
 // bot's open work under the room, and shows a tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
-import type { Activity, Bot, Decision, HistoryItem, Item, Mail, Run } from './protocol'
+import { type Activity, type Bot, type Decision, type HistoryItem, type Item, type Mail, type Run, UNKNOWN_ERROR } from './protocol'
 import {
   blinkOn,
   botAt,
@@ -28,15 +28,11 @@ import {
   WORKER_STEP,
   WORKER_Y
 } from './scene'
+import { T } from './strings'
 import { themeFor, THEMES, type Theme } from './themes'
 
-const ACTIVITY_LABEL: Record<Activity, string> = { working: '작업 중', done: '완료', idle: '대기 중' }
-const STATUS_LABEL: Record<Item['status'], string> = {
-  needs_you: '확인 필요',
-  in_progress: '진행 중',
-  waiting: '대기',
-  planned: '예정'
-}
+const ACTIVITY_LABEL: Record<Activity, string> = T.activity
+const STATUS_LABEL: Record<Item['status'], string> = T.status
 /** Items and the ✓ timeout change without an agent event, so the panel also asks on a timer. */
 const REFRESH_MS = 15_000
 /**
@@ -75,6 +71,9 @@ const tasks = document.getElementById('tasks') as HTMLElement
 const updated = document.getElementById('updated') as HTMLElement
 const gear = document.getElementById('gear') as HTMLButtonElement
 const menu = document.getElementById('menu') as HTMLElement
+gear.title = T.gear
+gear.setAttribute('aria-label', T.settingsLabel)
+menu.setAttribute('aria-label', T.settingsLabel)
 const empty = document.getElementById('empty') as HTMLElement
 
 let bots: Bot[] = []
@@ -129,20 +128,20 @@ function explain(error: unknown): string {
 
 /** A number of minutes in the largest whole unit: `30분`, `2시간`, `1일`; `short`, `30m`, `2h`, `1d`. */
 function span(minutes: number, short = false): string {
-  const [m, h, d] = short ? ['m', 'h', 'd'] : ['분', '시간', '일']
+  const [m, h, d] = short ? ['m', 'h', 'd'] : T.units
   return minutes < 60 ? `${minutes}${m}` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}${h}` : `${Math.floor(minutes / (24 * 60))}${d}`
 }
 
 /** How long until a time (ms): `곧` under a minute, then `N분 뒤` and up. */
 function until(time: number): string {
   const minutes = Math.floor((time - Date.now()) / MINUTE)
-  return minutes < 1 ? '곧' : `${span(minutes)} 뒤`
+  return minutes < 1 ? T.soon : T.later(span(minutes))
 }
 
 /** How long ago a time (ms) was: `방금` under a minute, then `N분 전` and up. */
 function ago(time: number): string {
   const minutes = Math.floor((Date.now() - time) / MINUTE)
-  return minutes < 1 ? '방금' : `${span(minutes)} 전`
+  return minutes < 1 ? T.justNow : T.ago(span(minutes))
 }
 
 /** How long a bot has waited on its owner, once it is half an hour; two hours or more is `long`. */
@@ -206,7 +205,7 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const labels = [tag]
   if (bot.error) {
     tag.classList.add('unreadable')
-    name.append(element('span', 'unread', '못 읽음'))
+    name.append(element('span', 'unread', T.unreadTag))
     return labels
   }
 
@@ -238,7 +237,7 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   if (mail) {
     const to = bots.findIndex((other) => other.id === mail.toId)
     const arrow = to === -1 ? '' : to < index ? '↑ ' : '↓ '
-    const more = bot.mail.length > 1 ? ` 외 ${bot.mail.length - 1}` : ''
+    const more = bot.mail.length > 1 ? T.moreMail(bot.mail.length - 1) : ''
     card.append(cardLine('mail', '✉️', `${arrow}${mailText(mail)}${more}`))
   }
   // Each line is cut to fit (the item's title at two lines); the list below and the tooltip have all of it.
@@ -268,10 +267,10 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const givers = bot.items.flatMap((open) => open.from ?? [])
   const chips = element('div', 'chips')
   if (givers.length > 0) {
-    chips.append(element('span', 'chip from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
+    chips.append(element('span', 'chip from', T.handedFrom([...new Set(givers)].join('·'), givers.length)))
   }
   if (stuck > 0) {
-    chips.append(element('span', 'chip st-approval', `승인 대기${stuck > 1 ? ` ${stuck}` : ''}`))
+    chips.append(element('span', 'chip st-approval', `${T.approval}${stuck > 1 ? ` ${stuck}` : ''}`))
   }
   if (chips.childElementCount > 0) {
     card.append(chips)
@@ -281,7 +280,7 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
 
 /** What a bot's question or handover still waits on, by the bot it went to. */
 function mailText(mail: Mail): string {
-  return mail.kind === 'question' ? `${mail.to}의 답을 기다림` : `${mail.to}에게 넘김 · 아직 안 받음`
+  return mail.kind === 'question' ? T.waitingAnswer(mail.to) : T.handedTo(mail.to)
 }
 
 /** Tasks completed out of all across the Runs, and the decision gates still pending: `12/15 · 게이트 1`. */
@@ -292,12 +291,12 @@ function runProgress(runs: Run[]): string {
   const done = runs.reduce((sum, run) => sum + run.done, 0)
   const total = runs.reduce((sum, run) => sum + run.total, 0)
   const gates = runs.reduce((sum, run) => sum + run.gates.length, 0)
-  return `${done}/${total}${gates > 0 ? ` · 게이트 ${gates}` : ''}`
+  return `${done}/${total}${gates > 0 ? ` · ${T.gates(gates)}` : ''}`
 }
 
 /** A decision's quick replies on one line, the recommended one marked; read only. */
 function repliesText(decision: Decision): string {
-  return decision.replies.map((reply) => `${reply.label}${reply.recommended ? ' (추천)' : ''}`).join(' · ')
+  return decision.replies.map((reply) => `${reply.label}${reply.recommended ? T.recommended : ''}`).join(' · ')
 }
 
 /** One line of the list: a status chip, then the title, cut to one line, whole on hover. */
@@ -317,17 +316,17 @@ function taskLine(className: string, state: string, text: string, full: string, 
 function itemLines(item: Item): HTMLElement[] {
   const [state, label] =
     item.snoozedUntil !== null && item.status === 'needs_you'
-      ? ['st-done', '💤 미룸']
+      ? ['st-done', T.snoozed]
       : item.status === 'needs_you'
-        ? ['st-needs', '질문 대기']
+        ? ['st-needs', T.question]
         : item.status === 'in_progress'
-          ? ['st-working', '작업 중']
-          : ['st-done', '대기']
+          ? ['st-working', T.working]
+          : ['st-done', T.waiting]
   return [
-    taskLine(state, label, item.title, item.title, item.from ? `${item.from}에게서` : ''),
+    taskLine(state, label, item.title, item.title, item.from ? T.from(item.from) : ''),
     ...(item.wait ? [noteLine(`⏳ ${item.wait}`)] : []),
     ...item.workers.map((worker) =>
-      taskLine(worker.waiting ? 'handed st-approval' : 'handed st-working', worker.waiting ? '❗ 승인 대기' : '작업 중', worker.title, `워커: ${worker.title}`)
+      taskLine(worker.waiting ? 'handed st-approval' : 'handed st-working', worker.waiting ? T.workerApproval : T.working, worker.title, T.worker(worker.title))
     )
   ]
 }
@@ -344,8 +343,8 @@ function noteLine(text: string): HTMLElement {
 /** A Run the bot coordinates: its progress, then each decision gate still pending. */
 function runLines(run: Run): HTMLElement[] {
   return [
-    taskLine('st-done', 'Run', run.objective, run.objective, `${run.done}/${run.total} 완료`),
-    ...run.gates.map((gate) => noteLine(`게이트 대기: ${gate}`))
+    taskLine('st-done', 'Run', run.objective, run.objective, T.runDone(run.done, run.total)),
+    ...run.gates.map((gate) => noteLine(T.gatePending(gate)))
   ]
 }
 
@@ -362,7 +361,7 @@ function renderTasks(): void {
       const name = element('div', 'group-name', bot.name)
       group.append(name)
       if (bot.error) {
-        name.append(element('span', 'empty', '정보를 못 읽음'))
+        name.append(element('span', 'empty', T.unread))
         return group
       }
       const now = bot.items.filter(
@@ -372,17 +371,17 @@ function renderTasks(): void {
       const lines = [
         ...now.flatMap(itemLines),
         ...bot.mail.map((mail) =>
-          taskLine('st-mail', mail.kind === 'question' ? '✉️ 답 대기' : '✉️ 넘김', mail.subject, `${mailText(mail)} · ${mail.subject}`, `→ ${mail.to}`)
+          taskLine('st-mail', mail.kind === 'question' ? T.mailAnswer : T.mailHanded, mail.subject, `${mailText(mail)} · ${mail.subject}`, `→ ${mail.to}`)
         ),
         ...bot.chats.map((chat) => {
-          const text = chat.asked || chat.title || '제목 없음'
-          return taskLine('st-working', '💬 작업 중', text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text)
+          const text = chat.asked || chat.title || T.untitled
+          return taskLine('st-working', T.chatWorking, text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text)
         }),
         ...later.flatMap(itemLines),
         ...bot.runs.flatMap(runLines)
       ]
       if (lines.length === 0) {
-        name.append(element('span', 'empty', '열린 일 없음'))
+        name.append(element('span', 'empty', T.nothingOpen))
       } else {
         const list = element('ul', '')
         list.append(...lines)
@@ -403,15 +402,15 @@ function historyLines(bot: Bot): HTMLElement[] {
   const open = historyOpen.has(bot.id)
   // Pressing it tries again.
   if (read && 'error' in read) {
-    const failed = element('button', 'history-fold failed', historyLoading.has(bot.id) ? '지난 일 7일 · 읽는 중' : '지난 일을 못 읽음')
+    const failed = element('button', 'history-fold failed', historyLoading.has(bot.id) ? T.historyLoading : T.historyFailed)
     failed.addEventListener('click', () => void readHistory(bot))
     return [failed]
   }
   if (read?.items.length === 0) {
-    return [element('div', 'history-fold', '지난 일 7일 · 없음')]
+    return [element('div', 'history-fold', T.historyNone)]
   }
-  const count = historyLoading.has(bot.id) && open && !read ? ' · 읽는 중' : read ? ` · ${read.items.length}건` : ''
-  const fold = element('button', 'history-fold', `${open ? '▾' : '▸'} 지난 일 7일${count}`)
+  const count = historyLoading.has(bot.id) && open && !read ? T.loading : read ? T.historyCount(read.items.length) : ''
+  const fold = element('button', 'history-fold', `${open ? '▾' : '▸'} ${T.historyFold}${count}`)
   fold.setAttribute('aria-expanded', String(open))
   fold.addEventListener('click', () => toggleHistory(bot))
   if (!open || !read) {
@@ -425,10 +424,10 @@ function historyLines(bot: Bot): HTMLElement[] {
 /** A closed item: its chip, title and when it closed, then a smaller line with its report, PRs, or why it was canceled. */
 function historyItemLines(item: HistoryItem): HTMLElement[] {
   const done = item.status === 'done'
-  const line = taskLine(done ? 'st-done' : 'st-canceled', done ? '완료' : '취소', item.title, item.title, closedWhen(item.closedAt))
+  const line = taskLine(done ? 'st-done' : 'st-canceled', done ? T.done : T.canceled, item.title, item.title, closedWhen(item.closedAt))
   const parts: HTMLElement[] = []
   if (item.report) {
-    const report = element('span', 'title', `↳ 보고: ${item.report}`)
+    const report = element('span', 'title', T.report(item.report))
     report.title = item.report
     parts.push(report)
   }
@@ -436,7 +435,7 @@ function historyItemLines(item: HistoryItem): HTMLElement[] {
     parts.push(prLink(pr))
   }
   if (!done && item.note) {
-    const note = element('span', 'title', `취소: ${item.note}`)
+    const note = element('span', 'title', T.cancelNote(item.note))
     note.title = item.note
     parts.push(note)
   }
@@ -463,7 +462,7 @@ function prLink(pr: HistoryItem['prs'][number]): HTMLElement {
   link.addEventListener('click', (event) => {
     event.preventDefault()
     orca.shell?.openExternal(url).catch((error) => {
-      note.textContent = `링크를 열지 못했습니다: ${explain(error)}`
+      note.textContent = T.linkFailed(explain(error))
     })
   })
   return link
@@ -527,34 +526,34 @@ function renderCounts(): void {
   }
   const parts: HTMLElement[] = []
   if (tally.needs > 0) {
-    parts.push(element('span', 'chip needs st-needs', `확인 필요 ${tally.needs}`))
+    parts.push(element('span', 'chip needs st-needs', T.needsCount(tally.needs)))
   }
   for (const [count, text, chip] of [
-    [tally.working, '작업 중', 'st-working'],
-    [tally.done, '완료', 'st-done']
+    [tally.working, T.activity.working, 'st-working'],
+    [tally.done, T.activity.done, 'st-done']
   ] as const) {
     if (count > 0) {
       parts.push(element('span', `chip ${chip}`, `${text} ${count}`))
     }
   }
   if (tally.idle > 0) {
-    parts.push(element('span', '', `대기 ${tally.idle}`))
+    parts.push(element('span', '', T.idleCount(tally.idle)))
   }
   const hidden = hiddenBots().length
   if (tally.needs + tally.working + tally.done + tally.unread === 0 && (bots.length > 0 || hidden === 0)) {
-    parts.splice(0, parts.length, element('span', '', '모두 대기 중'))
+    parts.splice(0, parts.length, element('span', '', T.allIdle))
   }
   // A bot that could not be read is not counted as idle.
   if (tally.unread > 0) {
-    parts.push(element('span', 'unread', `못 읽음 ${tally.unread}`))
+    parts.push(element('span', 'unread', T.unreadCount(tally.unread)))
   }
   // Hidden bots are counted apart, quietly; one needing its owner adds an outlined chip that does not blink.
   if (hidden > 0) {
-    const shown = element('button', 'hidden-count', `숨김 ${hidden}`)
-    shown.title = '숨긴 봇 보기'
+    const shown = element('button', 'hidden-count', T.hiddenCount(hidden))
+    shown.title = T.showHidden
     const needs = hiddenNeeds().length
     if (needs > 0) {
-      shown.append(element('span', 'chip st-approval', `확인 필요 ${needs}`))
+      shown.append(element('span', 'chip st-approval', T.needsCount(needs)))
     }
     shown.addEventListener('click', () => {
       openMenu(true)
@@ -574,8 +573,8 @@ function renderClock(): void {
     }
   }
   const age = readAt === null ? null : Math.floor((now - readAt) / MINUTE)
-  const ago = age === null ? '' : age < 1 ? '방금' : `${age}분 전`
-  updated.textContent = failed ? (age === null ? '갱신 실패' : `갱신 실패 · ${ago} 상태`) : stored ? `마지막 갱신 ${ago}` : ago
+  const ago = age === null ? '' : age < 1 ? T.justNow : T.minutesAgo(age)
+  updated.textContent = failed ? (age === null ? T.readFailed : T.readFailedAgo(ago)) : stored ? T.storedAgo(ago) : ago
   updated.classList.toggle('failed', failed)
   counts.querySelector('.needs')?.classList.toggle('dim', flashUntil.size > 0 && !blinkOn(tick))
 }
@@ -782,12 +781,12 @@ function statusChip(bot: Bot): string {
 /** A bot waiting on its owner can be working meanwhile; the tooltip then says both. */
 function statusText(bot: Bot): string {
   if (bot.error) {
-    return '정보를 못 읽음'
+    return T.unread
   }
   if (!bot.needsYou) {
     return ACTIVITY_LABEL[bot.activity]
   }
-  return bot.activity === 'working' ? '확인 필요 · 작업 중' : '확인 필요'
+  return bot.activity === 'working' ? T.needsWhileWorking : T.needsYou
 }
 
 let loading = false
@@ -818,7 +817,7 @@ async function refresh(): Promise<void> {
     failed = false
     stored = false
     noteNewNeeds()
-    note.textContent = created.length === 0 ? '봇이 없습니다. Orca에서 봇을 만들면 여기에 자리가 생깁니다.' : saveError
+    note.textContent = created.length === 0 ? T.noBots : saveError
     orca.storage.set(LAST_READ_KEY, { bots: created, readAt }).catch(() => {})
     if (!readWhole) {
       readWhole = true
@@ -826,7 +825,7 @@ async function refresh(): Promise<void> {
     }
   } catch (error) {
     failed = true
-    note.textContent = `봇 상태를 읽지 못했습니다: ${explain(error)}`
+    note.textContent = T.readError(explain(error))
   }
   loading = false
   showRead()
@@ -919,7 +918,7 @@ function leadLines(bot: Bot): HTMLElement[] {
       ...bot.items.flatMap((item) => (item.ask && item.snoozedUntil === null ? askLines(item.ask) : [])),
       ...workerList(bot)
         .filter((worker) => worker.waiting)
-        .map((worker) => lead('needs', `❗ 워커 승인 대기 · ${worker.title}`))
+        .map((worker) => lead('needs', T.workerNeedsApproval(worker.title)))
     ]
   }
   if (bot.activity === 'working') {
@@ -928,11 +927,11 @@ function leadLines(bot: Bot): HTMLElement[] {
   if (bot.lastClosed) {
     const { title, closedAt, note } = bot.lastClosed
     return [
-      lead('', `최근 닫은 일 · ${title}`, `(${ago(closedAt)})`),
-      ...(note ? [element('div', 'detail', `메모: ${note}`)] : [])
+      lead('', T.lastClosed(title), `(${ago(closedAt)})`),
+      ...(note ? [element('div', 'detail', T.closeNote(note))] : [])
     ]
   }
-  return bot.lastSaid ? [lead('', `마지막 답 · ${bot.lastSaid}`)] : []
+  return bot.lastSaid ? [lead('', T.lastSaid(bot.lastSaid))] : []
 }
 
 /**
@@ -942,10 +941,10 @@ function leadLines(bot: Bot): HTMLElement[] {
 function askLines(ask: NonNullable<Item['ask']>): HTMLElement[] {
   const many = ask.decisions.length > 1
   return [
-    lead('needs', `❗ ${ask.text}`, ask.decisions.length > 0 ? `· 질문 ${ask.decisions.length}개` : ''),
+    lead('needs', `❗ ${ask.text}`, ask.decisions.length > 0 ? T.questions(ask.decisions.length) : ''),
     ...ask.decisions.flatMap((decision, i) => [
       element('div', 'decision', `${many ? `${i + 1}. ` : ''}${decision.question}`),
-      ...(decision.replies.length > 0 ? [element('div', 'detail', `선택지: ${repliesText(decision)}`)] : [])
+      ...(decision.replies.length > 0 ? [element('div', 'detail', T.replies(repliesText(decision)))] : [])
     ])
   ]
 }
@@ -974,18 +973,18 @@ function showTip(event: MouseEvent): void {
   const head = element('div', 'head')
   head.append(element('b', '', bot.name), element('span', `chip ${statusChip(bot)}`, statusText(bot)))
   if (bot.lastActivityAt !== null) {
-    head.append(element('span', 'active', `마지막 활동 ${ago(bot.lastActivityAt)}`))
+    head.append(element('span', 'active', T.lastActive(ago(bot.lastActivityAt))))
   }
   tip.replaceChildren(head, ...leadLines(bot))
   if (bot.error) {
-    tip.append(element('div', 'detail', `이유: ${bot.error}`))
+    tip.append(element('div', 'detail', T.why(bot.error === UNKNOWN_ERROR ? T.unknownError : bot.error)))
   }
   for (const chat of bot.chats) {
     tip.append(
-      element('div', 'item', `💬 채팅에서 작업 중 · ${chat.title ?? '제목 없음'}`),
+      element('div', 'item', T.chatTitle(chat.title ?? T.untitled)),
       ...[
-        ['요청', chat.asked],
-        ['답', chat.said]
+        [T.asked, chat.asked],
+        [T.said, chat.said]
       ]
         .filter(([, text]) => text)
         .map(([what, text]) => element('div', 'detail', `${what}: ${text}`))
@@ -993,7 +992,7 @@ function showTip(event: MouseEvent): void {
   }
   for (const mail of bot.mail) {
     tip.append(
-      element('div', 'item', `✉️ ${mail.to}에게 ${mail.kind === 'question' ? '질문 · 답을 기다림' : '넘김 · 아직 안 받음'}`),
+      element('div', 'item', mail.kind === 'question' ? T.mailQuestion(mail.to) : T.mailHandoff(mail.to)),
       element('div', 'detail', mail.subject)
     )
   }
@@ -1003,13 +1002,13 @@ function showTip(event: MouseEvent): void {
   const wait = waited(bot)
   bot.items.forEach((item, i) => {
     const details = [
-      ...(item.snoozedUntil !== null ? [`💤 미룸 · ${until(item.snoozedUntil)} 다시`] : []),
+      ...(item.snoozedUntil !== null ? [T.snoozedUntil(until(item.snoozedUntil))] : []),
       ...(item.wait ? [`⏳ ${item.wait}`] : []),
-      ...(item.from ? [`${item.from}에게서 받음`] : []),
-      ...item.workers.map((worker) => `${worker.waiting ? '워커 승인 대기' : '워커 작업 중'}: ${worker.title}`),
+      ...(item.from ? [T.receivedFrom(item.from)] : []),
+      ...item.workers.map((worker) => (worker.waiting ? T.workerWaiting : T.workerWorking)(worker.title)),
       ...item.prs.map((pr) => `PR ${pr.ref}${pr.state ? ` (${pr.state})` : ''}`)
     ]
-    const since = i === oldest && wait ? ` (${wait.text}째)` : ''
+    const since = i === oldest && wait ? T.waitedFor(wait.text) : ''
     tip.append(
       element('div', 'item', `${STATUS_LABEL[item.status]} · ${item.title}${since}`),
       ...details.map((detail) => element('div', 'detail', detail))
@@ -1018,12 +1017,12 @@ function showTip(event: MouseEvent): void {
   for (const run of bot.runs) {
     tip.append(
       element('div', 'item', `Run · ${run.objective}`),
-      element('div', 'detail', `태스크 ${run.done}/${run.total} 완료`),
-      ...run.gates.map((gate) => element('div', 'detail', `결정 게이트 대기: ${gate}`))
+      element('div', 'detail', T.runTasks(run.done, run.total)),
+      ...run.gates.map((gate) => element('div', 'detail', T.decisionGate(gate)))
     )
   }
   if (bot.workspaceId) {
-    tip.append(element('div', 'hint', '클릭하면 이 봇의 워크스페이스를 엽니다.'))
+    tip.append(element('div', 'hint', T.clickHint))
   }
   tip.style.top = `${(cellOrigin(index).y + ROW) * scale}px`
 }
@@ -1036,7 +1035,7 @@ function openWorkspace(event: MouseEvent): void {
   const workspaceId = bots[botUnder(event)]?.workspaceId
   if (workspaceId) {
     orca.plugin.request('office.open', { workspaceId }).catch((error) => {
-      note.textContent = `워크스페이스를 열지 못했습니다: ${explain(error)}`
+      note.textContent = T.openFailed(explain(error))
     })
   }
 }
@@ -1077,20 +1076,20 @@ void refresh().then(() => {
 const SETTINGS = [
   {
     key: 'theme',
-    title: '테마',
+    title: T.theme,
     choices: [
-      ['office', '기본 사무실'],
-      ['night', '야간 사무실'],
-      ['cafe', '카페'],
-      ['workshop', '워크샵']
+      ['office', T.themes.office],
+      ['night', T.themes.night],
+      ['cafe', T.themes.cafe],
+      ['workshop', T.themes.workshop]
     ]
   },
   {
     key: 'character',
-    title: '책상 뒤 캐릭터',
+    title: T.character,
     choices: [
-      ['pixel', '픽셀 사람'],
-      ['image', '봇 이미지']
+      ['pixel', T.characters.pixel],
+      ['image', T.characters.image]
     ]
   }
 ] as const
@@ -1182,7 +1181,7 @@ function settingRows(): HTMLElement[] {
     return section
   })
   const seats = element('div', 'section')
-  const open = menuButton('option', '봇 순서와 숨김', 'seats', () => showView('seats', 'back'))
+  const open = menuButton('option', T.seats, 'seats', () => showView('seats', 'back'))
   open.setAttribute('role', 'menuitem')
   open.append(element('span', 'go', '›'))
   seats.append(open)
@@ -1195,12 +1194,12 @@ function settingRows(): HTMLElement[] {
  * no order is set) and '모두 보이기' (off while none is hidden).
  */
 function seatRows(): HTMLElement[] {
-  const back = menuButton('back', '‹ 봇 순서와 숨김', 'back', () => showView('settings', 'seats'))
-  back.setAttribute('aria-label', '설정으로 돌아가기')
+  const back = menuButton('back', `‹ ${T.seats}`, 'back', () => showView('settings', 'seats'))
+  back.setAttribute('aria-label', T.backToSettings)
   const all = allSeated()
   let seat = 0
   const list = element('ol', 'seat-list')
-  list.setAttribute('aria-label', '봇 순서와 숨김')
+  list.setAttribute('aria-label', T.seats)
   list.append(
     ...all.map((bot, index) => {
       const hidden = seats.hidden.includes(bot.id)
@@ -1209,18 +1208,18 @@ function seatRows(): HTMLElement[] {
       const label = element('span', 'seat-label')
       label.append(name)
       if (hidden && !bot.error && bot.needsYou) {
-        label.append(element('span', 'chip st-needs', '확인 필요'))
+        label.append(element('span', 'chip st-needs', T.needsYou))
       }
-      const toggle = menuButton('toggle', hidden ? '숨김' : '보임', `toggle:${bot.id}`, () => toggleHidden(bot.id))
+      const toggle = menuButton('toggle', hidden ? T.hidden : T.shown, `toggle:${bot.id}`, () => toggleHidden(bot.id))
       toggle.setAttribute('aria-pressed', String(hidden))
-      toggle.setAttribute('aria-label', `${bot.name} ${hidden ? '다시 보이기' : '숨기기'}`)
+      toggle.setAttribute('aria-label', (hidden ? T.showBot : T.hideBot)(bot.name))
       const up = menuButton('move', '▲', `up:${bot.id}`, () => moveSeat(bot.id, -1))
       up.dataset.fallback = `down:${bot.id}`
-      up.setAttribute('aria-label', `${bot.name} 위로`)
+      up.setAttribute('aria-label', T.moveUp(bot.name))
       up.disabled = index === 0
       const down = menuButton('move', '▼', `down:${bot.id}`, () => moveSeat(bot.id, 1))
       down.dataset.fallback = `up:${bot.id}`
-      down.setAttribute('aria-label', `${bot.name} 아래로`)
+      down.setAttribute('aria-label', T.moveDown(bot.name))
       down.disabled = index === all.length - 1
       const moves = element('span', 'moves')
       moves.append(up, down)
@@ -1230,14 +1229,14 @@ function seatRows(): HTMLElement[] {
     })
   )
   const buttons = element('div', 'seat-buttons')
-  const reset = menuButton('reset', '만든 순서로 되돌리기', 'reset', () => void saveSeats({ ...seats, order: null }))
+  const reset = menuButton('reset', T.resetOrder, 'reset', () => void saveSeats({ ...seats, order: null }))
   reset.dataset.fallback = 'show-all'
   reset.disabled = seats.order === null
-  const showAll = menuButton('reset', '모두 보이기', 'show-all', () => void saveSeats({ ...seats, hidden: [] }))
+  const showAll = menuButton('reset', T.showAll, 'show-all', () => void saveSeats({ ...seats, hidden: [] }))
   showAll.dataset.fallback = 'reset'
   showAll.disabled = hiddenBots().length === 0
   buttons.append(reset, showAll)
-  return [back, list, buttons, element('p', 'foot', '새 봇은 보이는 상태로 맨 아래 자리에 앉습니다.')]
+  return [back, list, buttons, element('p', 'foot', T.newBots)]
 }
 
 /** A menu button; `focus` names it so a redraw can give the keyboard back to it. */
@@ -1283,7 +1282,7 @@ let saveError = ''
 /** Notes how a save from the menu went: `failed` with why, or not. */
 function saved(failed = false, error: unknown = null): void {
   const shown = saveError
-  saveError = failed ? `설정을 바꾸지 못했습니다: ${explain(error)}` : ''
+  saveError = failed ? T.saveFailed(explain(error)) : ''
   if (saveError) {
     note.textContent = saveError
   } else if (shown && note.textContent === shown) {
@@ -1456,9 +1455,9 @@ function applySeats(): void {
   renderMenu()
 }
 
-const showAll = element('button', 'show-all', '모두 보이기') as HTMLButtonElement
+const showAll = element('button', 'show-all', T.showAll) as HTMLButtonElement
 showAll.type = 'button'
 showAll.addEventListener('click', () => void saveSeats({ ...seats, hidden: [] }))
-empty.append(element('span', '', "봇을 모두 숨겼습니다. 톱니의 '봇 순서와 숨김'에서 봇마다 다시 보이게 할 수 있습니다."), showAll)
+empty.append(element('span', '', T.allHidden), showAll)
 
 renderMenu()

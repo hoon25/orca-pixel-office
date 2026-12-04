@@ -36,19 +36,16 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
   await panel.click(gear)
   assert.equal(menu.hidden, false)
   assert.equal(gear.getAttribute('aria-expanded'), 'true')
-  // The same titles and choices as the Settings screen, the defaults checked.
+  // The same settings as the Settings screen, in Korean (the manifest's English is checked in
+  // locale-en.test.mjs), the defaults checked.
   assert.deepEqual(
-    menuText(panel).map(({ title }) => title),
-    manifest.contributes.settings.map(({ title }) => title)
+    menuText(panel).map(({ rows }) => rows.length),
+    manifest.contributes.settings.map(({ enumLabels }) => enumLabels.length)
   )
   assert.deepEqual(menuText(panel), [
     { title: '테마', rows: ['기본 사무실 ✓', '야간 사무실', '카페', '워크샵'] },
     { title: '책상 뒤 캐릭터', rows: ['픽셀 사람 ✓', '봇 이미지'] }
   ])
-  assert.deepEqual(
-    menuText(panel).map(({ rows }) => rows.map((text) => text.replace(' ✓', ''))),
-    manifest.contributes.settings.map(({ enumLabels }) => enumLabels)
-  )
   assert.equal(document.activeElement, row(panel, '기본 사무실'))
   // Under the settings, the row that opens the bot list.
   assert.equal(menu.querySelectorAll('.option').at(-1).textContent, '봇 순서와 숨김›')

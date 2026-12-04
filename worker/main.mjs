@@ -335,7 +335,8 @@ function workingLinks(item) {
 }
 
 /**
- * A bot whose chats or items could not be read: its name and why, nothing else.
+ * A bot whose chats or items could not be read: its name and why, nothing else; `'unknown'`
+ * (`UNKNOWN_ERROR` in src/protocol.ts) when the error says nothing.
  * @param {any} bot a row of `orca bot list`
  * @param {unknown} error
  * @returns {import('../src/protocol').Bot}
@@ -357,7 +358,7 @@ function unreadable(bot, error) {
     runs: [],
     avatar: null,
     workspaceId: null,
-    error: gist(error instanceof Error ? error.message : String(error), CHAT_TEXT_MAX) || '알 수 없는 오류'
+    error: gist(error instanceof Error ? error.message : String(error), CHAT_TEXT_MAX) || 'unknown'
   }
 }
 

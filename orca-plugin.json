@@ -22,8 +22,8 @@
     "settings": [
       {
         "key": "theme",
-        "title": "테마",
-        "description": "방의 벽·바닥·소품·책상 색입니다. 바꾸면 패널이 바로 다시 그립니다.",
+        "title": "Theme",
+        "description": "The colors of the room's walls, floor, props and desks. The panel redraws as soon as you change it.",
         "type": "string",
         "enum": [
           "office",
@@ -32,25 +32,25 @@
           "workshop"
         ],
         "enumLabels": [
-          "기본 사무실",
-          "야간 사무실",
-          "카페",
-          "워크샵"
+          "Office",
+          "Night office",
+          "Café",
+          "Workshop"
         ],
         "default": "office"
       },
       {
         "key": "character",
-        "title": "책상 뒤 캐릭터",
-        "description": "책상 뒤에 픽셀 사람을 그릴지, 봇 프로필 이미지를 넣을지 고릅니다. 모든 봇에 같이 적용됩니다. 프로필 이미지가 없거나 못 불러온 봇은 픽셀 사람으로 나옵니다.",
+        "title": "Behind the desk",
+        "description": "A pixel person behind each desk, or the bot's profile image. Applies to every bot; a bot with no image, or one that fails to load, shows as a pixel person.",
         "type": "string",
         "enum": [
           "pixel",
           "image"
         ],
         "enumLabels": [
-          "픽셀 사람",
-          "봇 이미지"
+          "Pixel person",
+          "Bot image"
         ],
         "default": "pixel"
       }

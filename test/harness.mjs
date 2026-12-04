@@ -119,9 +119,10 @@ class FakeElement {
  * Starts the panel and its worker on `state` (see test/bin/orca); once per test file. The clock starts at `now` and
  * moves only with `advance`; the panel's timers run as it passes their times. `stored` is what the
  * plugin's storage holds before the panel opens. With `settled` false it returns as soon as the
- * panel module has loaded, before its first read lands; `settle` then waits for it.
+ * panel module has loaded, before its first read lands; `settle` then waits for it. `locale` is
+ * Orca's UI language as the panel's frame gets it: Korean unless a test asks for another.
  */
-export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true } = {}) {
+export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true, locale = 'ko-KR' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pixel-office-'))
   const file = join(dir, 'state.json')
   writeFileSync(file, JSON.stringify(state))
@@ -168,6 +169,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
   const requests = []
   const listeners = {}
   globalThis.orca = {
+    locale,
     plugin: {
       request(name, input) {
         requests.push(name)
