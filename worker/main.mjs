@@ -29,6 +29,11 @@ const MAIL_PAGE = 200
 /** Closed items read per page when looking for the last one closed. */
 const CLOSED_PAGE = 20
 
+/** How far back a bot's '지난 일' goes, and how many closed items it reads at most. */
+const HISTORY_MS = 7 * 24 * 60 * 60 * 1000
+const HISTORY_PAGE = 50
+const HISTORY_PAGES = 3
+
 /** Which open item a bot shows first. */
 const STATUS_ORDER = ['needs_you', 'in_progress', 'waiting', 'planned']
 
@@ -238,6 +243,69 @@ async function lastClosed(name) {
     cursor = best && last && last.updatedAt < best.closedAt ? null : page.nextCursor
   } while (cursor)
   return best && { title: best.title, closedAt: best.closedAt, note: gist(best.closeNote, CHAT_TEXT_MAX) }
+}
+
+/**
+ * What a bot closed in the last seven days, closed last first. Items come newest change first and
+ * an item changes when it closes, so a page whose last row changed before then holds the last
+ * one needed; at most three pages are read.
+ * @param {string} name the bot's name
+ * @returns {Promise<import('../src/protocol').HistoryItem[]>}
+ */
+async function history(name) {
+  const since = Date.now() - HISTORY_MS
+  const rows = []
+  let cursor = null
+  for (let pages = 0; pages < HISTORY_PAGES; pages++) {
+    const page = await orcaJson(
+      'bot', 'item', 'list', '--bot', name, '--status', 'done,canceled', '--limit', String(HISTORY_PAGE),
+      ...(cursor ? ['--cursor', cursor] : [])
+    )
+    rows.push(...page.items)
+    const last = page.items.at(-1)
+    cursor = last && last.updatedAt >= since ? page.nextCursor : null
+    if (!cursor) {
+      break
+    }
+  }
+  return rows
+    .filter((item) => typeof item.closedAt === 'number' && item.closedAt >= since)
+    .sort((a, b) => b.closedAt - a.closedAt)
+    .map(historyOf)
+}
+
+/**
+ * @param {any} item a closed row of `orca bot item list`
+ * @returns {import('../src/protocol').HistoryItem}
+ */
+function historyOf(item) {
+  // The worker that settled last speaks for the item; one that has not reported says nothing.
+  const reported = item.links
+    .filter((link) => link.kind === 'dispatch' && link.report?.subject)
+    .sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0))[0]
+  // A PR is linked on its own, or comes with the worker that opened it.
+  const prs = new Map()
+  for (const link of item.links) {
+    const pr = link.pr ?? null
+    const ref = link.kind === 'pr' ? link.ref : pr?.ref
+    if (ref) {
+      const known = prs.get(ref)
+      prs.set(ref, {
+        ref,
+        number: pr?.number ?? known?.number ?? null,
+        state: pr?.state ?? known?.state ?? null,
+        url: pr?.url ?? known?.url ?? null
+      })
+    }
+  }
+  return {
+    title: item.title,
+    status: item.status,
+    closedAt: item.closedAt,
+    note: gist(item.closeNote, CHAT_TEXT_MAX),
+    report: reported ? gist(reported.report.subject, CHAT_TEXT_MAX) : null,
+    prs: [...prs.values()]
+  }
 }
 
 /** @param {any} item */
@@ -465,6 +533,7 @@ export default function activate(orca) {
     const image = await readFile((await avatarFiles()).get(botId) ?? '')
     return { dataUrl: `data:image/png;base64,${image.toString('base64')}` }
   })
+  orca.panels.handle('office.history', async ({ bot }) => ({ items: await history(bot) }))
   orca.panels.handle('office.open', ({ workspaceId }) =>
     orca.host.call('workspace.open', { workspaceId })
   )

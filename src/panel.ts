@@ -2,7 +2,7 @@
 // labels each row with the bot's name, profile image, workers and current work, lists every
 // bot's open work under the room, and shows a tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
-import type { Activity, Bot, Decision, Item, Mail, Run } from './protocol'
+import type { Activity, Bot, Decision, HistoryItem, Item, Mail, Run } from './protocol'
 import {
   blinkOn,
   botAt,
@@ -37,6 +37,9 @@ const TICK_MS = 160
 /** How long a row blinks after its bot starts needing its owner. */
 const FLASH_MS = 10_000
 const MINUTE = 60_000
+/** How long a bot's '지난 일' is kept before it is read again, and how often open ones are checked. */
+const HISTORY_KEEP_MS = 2 * MINUTE
+const HISTORY_CHECK_MS = 15_000
 
 const office = document.getElementById('office') as HTMLElement
 const canvas = document.querySelector('canvas') as HTMLCanvasElement
@@ -63,6 +66,15 @@ let width = 96
 let tick = 0
 /** The room's looks, from the `theme` setting. */
 let theme = themeFor(null)
+/**
+ * Each bot's '지난 일', by bot id: what was read and when, or why it could not be. Read only when
+ * it opens; kept while the panel is open, never stored.
+ */
+const histories = new Map<string, { items: HistoryItem[]; at: number } | { error: true }>()
+/** The bots whose '지난 일' is open, and those being read now. */
+const historyOpen = new Set<string>()
+const historyLoading = new Set<string>()
+
 /** Profile images by bot and image version, kept so each is asked for and decoded once. */
 const avatars = new Map<string, HTMLImageElement>()
 
@@ -297,7 +309,8 @@ function runLines(run: Run): HTMLElement[] {
 /**
  * Under the room, every bot's open work, one line each: items needing the owner and in
  * progress, questions and handovers it sent other bots that are still out, the chats it works
- * in without an item, the items waiting or planned, then the Runs its workers belong to.
+ * in without an item, the items waiting or planned, then the Runs its workers belong to. Each
+ * bot ends with its '지난 일', folded.
  */
 function renderTasks(): void {
   tasks.replaceChildren(
@@ -327,14 +340,140 @@ function renderTasks(): void {
       ]
       if (lines.length === 0) {
         name.append(element('span', 'empty', '열린 일 없음'))
-        return group
+      } else {
+        const list = element('ul', '')
+        list.append(...lines)
+        group.append(list)
       }
-      const list = element('ul', '')
-      list.append(...lines)
-      group.append(list)
+      group.append(...historyLines(bot))
       return group
     })
   )
+}
+
+/**
+ * A bot's '지난 일': a fold line with how many items it closed in the last seven days once that
+ * is known, and when open, one line per item, closed last first.
+ */
+function historyLines(bot: Bot): HTMLElement[] {
+  const read = histories.get(bot.id)
+  const open = historyOpen.has(bot.id)
+  // Pressing it tries again.
+  if (read && 'error' in read) {
+    const failed = element('button', 'history-fold failed', historyLoading.has(bot.id) ? '지난 일 7일 · 읽는 중' : '지난 일을 못 읽음')
+    failed.addEventListener('click', () => void readHistory(bot))
+    return [failed]
+  }
+  if (read?.items.length === 0) {
+    return [element('div', 'history-fold', '지난 일 7일 · 없음')]
+  }
+  const count = historyLoading.has(bot.id) && open && !read ? ' · 읽는 중' : read ? ` · ${read.items.length}건` : ''
+  const fold = element('button', 'history-fold', `${open ? '▾' : '▸'} 지난 일 7일${count}`)
+  fold.setAttribute('aria-expanded', String(open))
+  fold.addEventListener('click', () => toggleHistory(bot))
+  if (!open || !read) {
+    return [fold]
+  }
+  const list = element('ul', 'history')
+  list.append(...read.items.flatMap(historyItemLines))
+  return [fold, list]
+}
+
+/** A closed item: its chip, title and when it closed, then a smaller line with its report, PRs, or why it was canceled. */
+function historyItemLines(item: HistoryItem): HTMLElement[] {
+  const done = item.status === 'done'
+  const line = taskLine(done ? 'st-done' : 'st-canceled', done ? '완료' : '취소', item.title, item.title, closedWhen(item.closedAt))
+  const parts: HTMLElement[] = []
+  if (item.report) {
+    const report = element('span', 'title', `↳ 보고: ${item.report}`)
+    report.title = item.report
+    parts.push(report)
+  }
+  for (const pr of item.prs) {
+    parts.push(prLink(pr))
+  }
+  if (!done && item.note) {
+    const note = element('span', 'title', `취소: ${item.note}`)
+    note.title = item.note
+    parts.push(note)
+  }
+  if (parts.length === 0) {
+    return [line]
+  }
+  const detail = element('li', 'task note history-detail')
+  detail.append(...parts)
+  return [line, detail]
+}
+
+/** `PR #41 merged`; a link where Orca can open it in the browser, text otherwise. */
+function prLink(pr: HistoryItem['prs'][number]): HTMLElement {
+  const text = `PR #${pr.number ?? pr.ref.split('#').pop()}${pr.state ? ` ${pr.state.toLowerCase()}` : ''}`
+  const url = pr.url
+  if (!url || !orca.shell) {
+    const span = element('span', 'pr-text', text)
+    span.title = pr.ref
+    return span
+  }
+  const link = element('a', 'pr-text', text) as HTMLAnchorElement
+  link.href = url
+  link.title = url
+  link.addEventListener('click', (event) => {
+    event.preventDefault()
+    orca.shell?.openExternal(url).catch((error) => {
+      note.textContent = `링크를 열지 못했습니다: ${explain(error)}`
+    })
+  })
+  return link
+}
+
+/** When a closed item closed: the time today, the date before that. */
+function closedWhen(time: number): string {
+  const date = new Date(time)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return date.toDateString() === new Date().toDateString()
+    ? `${pad(date.getHours())}:${pad(date.getMinutes())}`
+    : `${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
+}
+
+/** Opens or folds a bot's '지난 일'; opening reads it unless it was read in the last two minutes. */
+function toggleHistory(bot: Bot): void {
+  if (historyOpen.delete(bot.id)) {
+    renderTasks()
+    return
+  }
+  historyOpen.add(bot.id)
+  renderTasks()
+  const read = histories.get(bot.id)
+  if (!read || 'error' in read || Date.now() - read.at >= HISTORY_KEEP_MS) {
+    void readHistory(bot)
+  }
+}
+
+/** Reads one bot's '지난 일'; a failure shows on its fold line only. */
+async function readHistory(bot: Bot): Promise<void> {
+  if (historyLoading.has(bot.id)) {
+    return
+  }
+  historyLoading.add(bot.id)
+  renderTasks()
+  try {
+    const { items } = await orca.plugin.request('office.history', { bot: bot.name })
+    histories.set(bot.id, { items, at: Date.now() })
+  } catch {
+    histories.set(bot.id, { error: true })
+  }
+  historyLoading.delete(bot.id)
+  renderTasks()
+}
+
+/** An open '지난 일' is read again once what it shows is two minutes old. */
+function rereadHistories(): void {
+  for (const bot of bots) {
+    const read = histories.get(bot.id)
+    if (historyOpen.has(bot.id) && read && 'at' in read && Date.now() - read.at >= HISTORY_KEEP_MS) {
+      void readHistory(bot)
+    }
+  }
 }
 
 /** The line on top: how many bots are in each status, as the tooltips name them. */
@@ -644,6 +783,7 @@ setInterval(() => {
   draw()
 }, TICK_MS)
 setInterval(() => void refresh(), REFRESH_MS)
+setInterval(rereadHistories, HISTORY_CHECK_MS)
 window.addEventListener('resize', layout)
 orca.on('agent.status.changed', () => void refresh())
 void refresh()

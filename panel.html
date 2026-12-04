@@ -370,6 +370,43 @@
         min-width: 0;
         white-space: nowrap;
       }
+      /* A canceled item in a bot's '지난 일': the list's muted text as a ring, on the card's background. */
+      .st-canceled {
+        box-shadow: inset 0 0 0 1px var(--card-muted);
+        color: var(--card-muted);
+        background: var(--card-bg);
+      }
+      /* The fold line that ends each bot's group: '지난 일 7일 · N건'. */
+      .history-fold {
+        display: block;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        font: inherit;
+        line-height: 1.6;
+        text-align: left;
+        color: var(--orca-muted-foreground, #999);
+        background: none;
+      }
+      button.history-fold {
+        cursor: pointer;
+      }
+      button.history-fold:hover {
+        color: var(--orca-foreground, #ddd);
+      }
+      /* When a closed item closed, at the right end of its line. */
+      .history .tail {
+        margin-left: auto;
+      }
+      /* Under a closed item: its worker's report, its PRs, or why it was canceled, smaller. */
+      .task.history-detail {
+        font-size: 0.84em;
+        line-height: 1.5;
+      }
+      .history-detail .pr-text {
+        flex: none;
+        color: inherit;
+      }
       .task .tail,
       .group-name .empty {
         flex: none;
