@@ -28,12 +28,14 @@
         "enum": [
           "office",
           "night",
-          "cafe"
+          "cafe",
+          "workshop"
         ],
         "enumLabels": [
           "기본 사무실",
           "야간 사무실",
-          "카페"
+          "카페",
+          "워크샵"
         ],
         "default": "office"
       }
