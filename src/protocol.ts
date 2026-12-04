@@ -77,6 +77,20 @@ export type Run = {
   gates: string[]
 }
 
+/** An item a bot closed in the last seven days, done or canceled, for its '지난 일' list. */
+export type HistoryItem = {
+  title: string
+  status: 'done' | 'canceled'
+  /** When it was closed (ms). */
+  closedAt: number
+  /** The first line of the note it was closed with, cut short; empty when it has none. */
+  note: string
+  /** The subject of the report its worker settled last with; null when no worker reported. */
+  report: string | null
+  /** Its pull requests; `state` is null until Orca has looked, `url` null when Orca gives none. */
+  prs: { ref: string; number: number | null; state: string | null; url: string | null }[]
+}
+
 export type Bot = {
   id: string
   name: string
@@ -117,5 +131,7 @@ declare module 'orca' {
     'office.avatar': { input: { botId: string }; output: { dataUrl: string } }
     /** Shows a workspace in Orca, as clicking it in the sidebar does. */
     'office.open': { input: { workspaceId: string }; output: { opened: true } }
+    /** What one bot, by name, closed in the last seven days, closed last first. Read only when its '지난 일' opens. */
+    'office.history': { input: { bot: string }; output: { items: HistoryItem[] } }
   }
 }
