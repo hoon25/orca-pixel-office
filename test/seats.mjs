@@ -18,7 +18,7 @@ export function itemsFor(needing) {
 
 /** The bots' names on their desks, top seat first. */
 export function room(panel) {
-  return panel.byId.labels.querySelectorAll('.name').map((name) => name.children.find((child) => typeof child === 'string'))
+  return panel.byId.labels.querySelectorAll('.who').map((name) => name.textContent)
 }
 
 /** The bots' names heading their work in the list under the room. */

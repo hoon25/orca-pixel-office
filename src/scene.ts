@@ -40,6 +40,8 @@ export const LABEL_Y = 41
 export const WORK_X = CELL + 2
 /** How far below a row's top the workers stand: at the bottom of the row, under the panel's card. */
 export const WORKER_Y = 38
+/** The workers' middle, below a row's top: they are 10 pixels tall. */
+export const WORKER_MIDDLE = WORKER_Y + 5
 /** How far above the workers the ❗ over a stopped one starts, at the top of its hop. */
 export const WORKER_ALERT_RISE = 10
 /** Workers stand this far apart; as many as fit beside a desk, up to ten. */
@@ -63,9 +65,12 @@ export function scaleFor(panelWidth: number): number {
   return panelWidth < 288 ? 2 : panelWidth < 960 ? 3 : 4
 }
 
-/** How wide the room is (sprite pixels) for a panel this wide at `scale`. */
+/**
+ * How wide the room is (sprite pixels) for a panel this wide at `scale`: never narrower than the
+ * panel, so up to `scale - 1` screen pixels past it, which the panel cuts off.
+ */
 export function roomWidth(panelWidth: number, scale: number): number {
-  return Math.max(MIN_WIDTH, Math.floor(panelWidth / scale))
+  return Math.max(MIN_WIDTH, Math.ceil(panelWidth / scale))
 }
 
 function workerSlots(width: number): number {

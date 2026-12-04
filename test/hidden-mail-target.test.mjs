@@ -21,12 +21,12 @@ function mailLines(panel) {
 
 test('a card waiting on a hidden bot shows no arrow, only the name', async () => {
   const panel = await openPanel(waiting())
-  assert.deepEqual(mailLines(panel), ['✉️↓감마의 답을 기다림'])
+  assert.deepEqual(mailLines(panel), ['✉️↓ 감마의 답을 기다림'])
 
   await openSeats(panel)
   await panel.click(button(panel, `toggle:${GAMMA.id}`))
   assert.deepEqual(mailLines(panel), ['✉️감마의 답을 기다림'])
 
   await panel.click(button(panel, `toggle:${GAMMA.id}`))
-  assert.deepEqual(mailLines(panel), ['✉️↓감마의 답을 기다림'])
+  assert.deepEqual(mailLines(panel), ['✉️↓ 감마의 답을 기다림'])
 })
