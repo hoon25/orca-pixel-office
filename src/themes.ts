@@ -219,6 +219,65 @@ export const THEMES = {
       working: { bg: '#4f7f66', fg: '#ffffff' },
       done: { bg: '#5f6a63', fg: '#ffffff' }
     }
+  },
+  workshop: {
+    wall: '#bfe3f2',
+    trim: '#a9d4e6',
+    skirting: '#5f8a3e',
+    floor: ['#94b46e', '#90b06a'],
+    paintFloor(ctx, width, top, bottom) {
+      // Grass: one-pixel blades, a row every 5 pixels, every other row shifted half a step.
+      for (let y = top + 2, row = 0; y < bottom; y += 5, row++) {
+        for (let x = row % 2 === 0 ? 2 : 5; x < width; x += 7) {
+          rect(ctx, '#7c9d57', x, y, 1, 1)
+        }
+      }
+    },
+    colors: {
+      T: '#d9b47c',
+      t: '#e6c591',
+      F: '#a87f4e',
+      f: '#8a6640'
+    },
+    decorate(ctx, width) {
+      // The woods behind: a pine every 9 pixels, all the way across.
+      for (let x = 1; x < width; x += 9) {
+        rect(ctx, '#3f6b45', x + 3, 8, 1, 1)
+        rect(ctx, '#3f6b45', x + 2, 9, 3, 2)
+        rect(ctx, '#3f6b45', x + 1, 11, 5, 2)
+        rect(ctx, '#3f6b45', x + 2, 13, 3, 1)
+        rect(ctx, '#3f6b45', x + 1, 14, 5, 1)
+        rect(ctx, '#3f6b45', x, 15, 7, 2)
+        rect(ctx, '#355c3b', x + 2, 17, 3, 4)
+      }
+      // A tent on the left, its door open.
+      for (let y = 11; y <= 20; y++) {
+        const half = y - 11
+        rect(ctx, '#e2733a', 17 - half, y, half * 2 + 1, 1)
+        if (y >= 13) {
+          rect(ctx, '#f0a35e', 19 - half, y, (half - 2) * 2 + 1, 1)
+        }
+      }
+      rect(ctx, '#3b2a20', 16, 15, 2, 6)
+      // A lantern hanging on a wooden post at the right.
+      const post = width - 14
+      rect(ctx, '#6b4a33', post, 3, 2, 18)
+      rect(ctx, '#3b2a20', post - 1, 7, 3, 1)
+      rect(ctx, '#f2c94c', post - 2, 8, 5, 4)
+      // Bunting from the tent to the lantern, rising and falling a pixel.
+      for (let x = 29, i = 0; x + 3 <= post - 3; x += 6, i++) {
+        const y = 3 + (i % 2)
+        const color = i % 2 === 0 ? '#f2c94c' : '#d9534f'
+        rect(ctx, color, x, y, 3, 1)
+        rect(ctx, color, x + 1, y + 1, 1, 1)
+      }
+    },
+    card: { bg: '#fbfaf3', border: '#c9d6b8', fg: '#26331f', muted: '#4f5b45' },
+    chips: {
+      needs: { bg: '#c0392b', fg: '#ffffff' },
+      working: { bg: '#2e6b3a', fg: '#ffffff' },
+      done: { bg: '#5b6152', fg: '#ffffff' }
+    }
   }
 } satisfies Record<string, Theme>
 
