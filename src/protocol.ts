@@ -127,6 +127,11 @@ declare module 'orca' {
   interface PluginRequests {
     /** Every bot `orca bot list` reaches, with its status worked out from its chats and items. */
     'office.bots': { output: { bots: Bot[] } }
+    /**
+     * Whether what made a bot need its owner at the last `office.bots` has stopped: a stopped
+     * worker or chat moved on, a `needs_you` item answered. Reads only that, so it is cheap.
+     */
+    'office.needs': { output: { changed: boolean } }
     /** One bot's profile image as a `data:` URL. One per request: a worker answer holds 1 MiB. */
     'office.avatar': { input: { botId: string }; output: { dataUrl: string } }
     /** Shows a workspace in Orca, as clicking it in the sidebar does. */

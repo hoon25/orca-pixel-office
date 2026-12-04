@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// A stand-in `orca` CLI for the tests: answers the read commands the worker runs from the JSON
+// file FAKE_ORCA_STATE names, and appends each command to FAKE_ORCA_STATE + '.calls'.
+import { appendFileSync, readFileSync } from 'node:fs'
+
+const file = process.env.FAKE_ORCA_STATE
+const args = process.argv.slice(2).filter((arg) => arg !== '--json')
+appendFileSync(`${file}.calls`, `${args.join(' ')}\n`)
+const state = JSON.parse(readFileSync(file, 'utf8'))
+const flag = (name) => {
+  const at = args.indexOf(name)
+  return at === -1 ? undefined : args[at + 1]
+}
+const command = args.filter((arg, i) => !arg.startsWith('--') && !args[i - 1]?.startsWith('--')).join(' ')
+
+function answer() {
+  switch (command) {
+    case 'bot list':
+      return { bots: state.bots }
+    case 'agent list':
+      return { agents: state.agents }
+    case 'orchestration inbox':
+      return { messages: [] }
+    case 'orchestration run-list':
+      return { runs: [] }
+    case 'bot chats':
+      return { chats: state.chats[flag('--bot')] ?? [] }
+    case 'bot item list': {
+      const wanted = flag('--status')?.split(',').map((status) => status.replace('-', '_'))
+      const open = ['needs_you', 'in_progress', 'waiting', 'planned']
+      const items = (state.items[flag('--bot')] ?? []).filter((item) =>
+        wanted ? wanted.includes(item.status) : open.includes(item.status)
+      )
+      return { items, nextCursor: null }
+    }
+    case 'orchestration worker-show':
+      return { dispatch: state.dispatches[flag('--dispatch')] }
+    default:
+      return null
+  }
+}
+
+const result = answer()
+if (result === null) {
+  console.log(JSON.stringify({ ok: false, error: { message: `fake orca: unknown command ${command}` } }))
+  process.exit(1)
+}
+console.log(JSON.stringify({ ok: true, result }))

@@ -74,6 +74,13 @@ async function orcaJson(...args) {
 /** Agent states that mean it waits on a person: a permission prompt, a question. */
 const NEEDS_PERSON = ['blocked', 'waiting']
 
+/**
+ * What made each bot need its owner at the last read, so `office.needs` can check just that: the
+ * Orca session ids of its stopped workers and chats, and the uids of its `needs_you` items by bot
+ * name. Snoozed items are not in it.
+ */
+let needs = { sessions: new Set(), items: new Map() }
+
 /** The agent and Run of each worker's dispatch, by dispatch id; a dispatch keeps both. */
 const dispatches = new Map()
 
@@ -342,8 +349,9 @@ function unreadable(bot, error) {
 
 /**
  * A bot as read, with the addresses agent mail reaches it at: its chats, and the Runs its working
- * workers belong to (mail to `run:<id>` goes to that Run's coordinator).
- * @typedef {{ bot: import('../src/protocol').Bot, chatIds: string[], runIds: string[] }} Read
+ * workers belong to (mail to `run:<id>` goes to that Run's coordinator); and what makes it need
+ * its owner: its stopped workers' and chats' session ids, its `needs_you` items' uids.
+ * @typedef {{ bot: import('../src/protocol').Bot, chatIds: string[], runIds: string[], stuckIds?: string[], needUids?: string[] }} Read
  */
 
 /** @returns {Promise<import('../src/protocol').Bot[]>} */
@@ -371,7 +379,39 @@ async function listBots() {
   )
   addMail(read, messages)
   await addRuns(read, objectives)
+  needs = {
+    sessions: new Set(read.flatMap((one) => one.stuckIds ?? [])),
+    items: new Map(read.flatMap((one) => (one.needUids?.length ? [[one.bot.name, new Set(one.needUids)]] : [])))
+  }
   return read.map(({ bot }) => bot)
+}
+
+/**
+ * Whether anything that made a bot need its owner at the last read has stopped: a stopped worker
+ * or chat no longer `blocked`/`waiting` (or gone), or a `needs_you` item answered, closed or
+ * snoozed. Reads only that: `orca agent list` when an agent was stopped, and each such bot's
+ * `needs_you` items. The panel asks every few seconds while a bot needs its owner, because an
+ * answered item sends no agent event, and reads everything again when this says so.
+ * @returns {Promise<boolean>}
+ */
+async function needsChanged() {
+  const { sessions, items } = needs
+  const checks = [...items].map(async ([name, uids]) => {
+    const page = await orcaJson('bot', 'item', 'list', '--bot', name, '--status', 'needs_you', '--limit', '100')
+    const now = Date.now()
+    const still = new Set(page.items.filter((item) => snoozedUntil(item, now) === null).map((item) => item.uid))
+    return [...uids].some((uid) => !still.has(uid))
+  })
+  if (sessions.size > 0) {
+    checks.push(
+      orcaJson('agent', 'list').then(({ agents }) => {
+        const stopped = new Set(agents.filter((agent) => NEEDS_PERSON.includes(agent.state)).map((agent) => agent.orcaSessionId))
+        return [...sessions].some((id) => !stopped.has(id))
+      })
+    )
+  }
+  // A check that fails says nothing changed; the 15-second read still comes.
+  return (await Promise.all(checks.map((check) => check.catch(() => false)))).some(Boolean)
 }
 
 /**
@@ -523,12 +563,19 @@ async function readBot(bot, agents, avatars) {
     mail: [],
     runs: []
   }
-  return { bot: result, chatIds: chats.map((chat) => chat.id), runIds }
+  return {
+    bot: result,
+    chatIds: chats.map((chat) => chat.id),
+    runIds,
+    stuckIds: [...stuck, ...own.filter((agent) => NEEDS_PERSON.includes(agent.state))].map((agent) => agent.orcaSessionId),
+    needUids: needing.map((item) => item.uid)
+  }
 }
 
 /** @type {import('orca/worker').Activate} */
 export default function activate(orca) {
   orca.panels.handle('office.bots', async () => ({ bots: await listBots() }))
+  orca.panels.handle('office.needs', async () => ({ changed: await needsChanged() }))
   orca.panels.handle('office.avatar', async ({ botId }) => {
     const image = await readFile((await avatarFiles()).get(botId) ?? '')
     return { dataUrl: `data:image/png;base64,${image.toString('base64')}` }
