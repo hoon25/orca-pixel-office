@@ -966,7 +966,8 @@ function showTip(event: MouseEvent): void {
   const index = botUnder(event)
   const bot = bots[index]
   tip.hidden = !bot
-  canvas.style.cursor = bot?.workspaceId ? 'pointer' : ''
+  // The same cursor over its name tag, which takes the pointer from the room.
+  canvas.style.cursor = labels.style.cursor = bot?.workspaceId ? 'pointer' : ''
   if (!bot) {
     return
   }
