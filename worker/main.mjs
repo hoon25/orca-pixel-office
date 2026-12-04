@@ -425,10 +425,12 @@ async function botsOf({ agents, fetched, extras }, quick) {
 
 /**
  * The rest of a read a panel asked for with `first`, by the panel that asked: `office.rest`
- * answers with it.
+ * answers with it. One no panel took within `REST_KEEP_MS` is dropped (its panel closed first).
  * @type {Map<string, Promise<import('../src/protocol').Bot[]>>}
  */
-const rests = new Map()
+export const rests = new Map()
+/** How long the rest of a read waits for its panel's `office.rest`; an opening panel asks at once. */
+const REST_KEEP_MS = 60_000
 
 /**
  * Whether anything that made a bot need its owner at the last read has stopped: a stopped worker
@@ -638,6 +640,11 @@ export default function activate(orca) {
     // A panel that closes before asking for the rest leaves no unhandled rejection behind.
     rest.catch(() => {})
     rests.set(panel.id, rest)
+    setTimeout(() => {
+      if (rests.get(panel.id) === rest) {
+        rests.delete(panel.id)
+      }
+    }, REST_KEEP_MS).unref()
     return { bots: await botsOf(office, true) }
   })
   orca.panels.handle('office.rest', async (input, { panel }) => {
