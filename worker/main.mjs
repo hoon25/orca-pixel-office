@@ -19,6 +19,13 @@ const DONE_SHOWN_MS = 10 * 60 * 1000
 /** How much of a chat's last request and answer the panel gets: enough to tell the work apart. */
 const CHAT_TEXT_MAX = 120
 
+/** How much of a waiting item's reason, and of a quick reply's label, the panel gets. */
+const WAIT_TEXT_MAX = 200
+const REPLY_TEXT_MAX = 60
+
+/** Agent mail read per refresh when looking for questions and handovers still out between bots. */
+const MAIL_PAGE = 200
+
 /** Closed items read per page when looking for the last one closed. */
 const CLOSED_PAGE = 20
 
@@ -62,30 +69,34 @@ async function orcaJson(...args) {
 /** Agent states that mean it waits on a person: a permission prompt, a question. */
 const NEEDS_PERSON = ['blocked', 'waiting']
 
-/** The agent each worker's dispatch runs as, by dispatch id; a dispatch keeps its agent. */
-const dispatchSessions = new Map()
+/** The agent and Run of each worker's dispatch, by dispatch id; a dispatch keeps both. */
+const dispatches = new Map()
 
 /**
- * The Orca session id of the agent a dispatch runs, or null when Orca does not say. An item's
- * dispatch link carries only the dispatch id (`ref`); `orca orchestration worker-show --full`
- * names its agent in `dispatch.processIncarnation` as `structured:<orcaSessionId>`.
+ * The Orca session id of the agent a dispatch runs and the Run it belongs to, each null when Orca
+ * does not say. An item's dispatch link carries only the dispatch id (`ref`);
+ * `orca orchestration worker-show --full` names its agent in `dispatch.processIncarnation` as
+ * `structured:<orcaSessionId>`, and its Run in `dispatch.runId`.
  * @param {any} link
- * @returns {Promise<string | null>}
+ * @returns {Promise<{ session: string | null, runId: string | null }>}
  */
-function dispatchSession(link) {
-  if (!dispatchSessions.has(link.ref)) {
+function dispatchInfo(link) {
+  if (!dispatches.has(link.ref)) {
     // A worker on a paired server would be asked about on that server; it falls back to its title.
-    const session = link.host
-      ? Promise.resolve(null)
+    const info = link.host
+      ? Promise.resolve({ session: null, runId: null })
       : orcaJson('orchestration', 'worker-show', '--dispatch', link.ref, '--full').then(
-          (result) => /^structured:(.+)$/.exec(result.dispatch?.processIncarnation ?? '')?.[1] ?? null,
-          () => null
+          (result) => ({
+            session: /^structured:(.+)$/.exec(result.dispatch?.processIncarnation ?? '')?.[1] ?? null,
+            runId: result.dispatch?.runId ?? null
+          }),
+          () => ({ session: null, runId: null })
         )
-    dispatchSessions.set(link.ref, session)
+    dispatches.set(link.ref, info)
     // Only an answer is kept; a miss is asked again next time.
-    session.then((id) => id ?? dispatchSessions.delete(link.ref))
+    info.then(({ session }) => session ?? dispatches.delete(link.ref))
   }
-  return dispatchSessions.get(link.ref)
+  return dispatches.get(link.ref)
 }
 
 /**
@@ -95,7 +106,7 @@ function dispatchSession(link) {
  * @param {any[]} agents
  */
 async function workerAgent(link, agents) {
-  const session = await dispatchSession(link)
+  const { session } = await dispatchInfo(link)
   if (session) {
     return agents.find((agent) => agent.orcaSessionId === session) ?? null
   }
@@ -118,12 +129,23 @@ function activityOf(agents) {
 }
 
 /**
+ * Until when the owner put an open item off, while that is still to come (ms); Orca keeps a past
+ * `snoozedUntil` after the item wakes.
+ * @param {any} item
+ * @param {number} now
+ */
+function snoozedUntil(item, now) {
+  return typeof item.snoozedUntil === 'number' && item.snoozedUntil > now ? item.snoozedUntil : null
+}
+
+/**
  * @param {any} item a row of `orca bot item list`
  * @param {string} botId the bot the item belongs to
  * @param {Map<string, any>} workers the agent row of each working dispatch, by dispatch id
+ * @param {number} now
  * @returns {import('../src/protocol').Item}
  */
-function itemOf(item, botId, workers) {
+function itemOf(item, botId, workers, now) {
   // A PR is linked on its own, or comes with the worker that opened it.
   const prs = new Map()
   for (const link of item.links) {
@@ -136,6 +158,9 @@ function itemOf(item, botId, workers) {
     title: item.title,
     status: item.status,
     ask: askOf(item),
+    // What it waits on and what wakes it: `orca bot item set --status waiting --note`.
+    wait: item.status === 'waiting' && item.wait?.text ? gist(item.wait.text, WAIT_TEXT_MAX) : null,
+    snoozedUntil: snoozedUntil(item, now),
     // A bot can also make an item in another of its own chats; that is not a handover.
     from: item.madeBy && item.madeBy.botId !== botId ? item.madeBy.name : null,
     workers: workingLinks(item).map((link) => ({
@@ -166,8 +191,9 @@ function gist(text, max) {
 }
 
 /**
- * What a `needs_you` item asks its owner: the question's gist (or its text's first line) and how
- * many decisions it holds. Orca leaves `decisions` out when there are none.
+ * What a `needs_you` item asks its owner: the question's gist (or its text's first line) and each
+ * decision with its quick replies, read only: the panel has no way to answer. Orca leaves
+ * `decisions` out when there are none.
  * @param {any} item
  * @returns {import('../src/protocol').Ask | null}
  */
@@ -178,7 +204,13 @@ function askOf(item) {
   }
   return {
     text: gist(question.gist || question.text, CHAT_TEXT_MAX),
-    decisions: question.decisions?.length ?? 0
+    decisions: (question.decisions ?? []).map((decision) => ({
+      question: gist(decision.question, CHAT_TEXT_MAX),
+      replies: (decision.replies ?? []).map((reply) => ({
+        label: gist(reply.label, REPLY_TEXT_MAX),
+        recommended: reply.recommended === true
+      }))
+    }))
   }
 }
 
@@ -226,33 +258,122 @@ function unreadable(bot, error) {
     activity: 'idle',
     needsYou: false,
     needsSince: null,
+    snoozed: 0,
     lastActivityAt: null,
     lastClosed: null,
     lastSaid: '',
     items: [],
     chats: [],
+    mail: [],
+    runs: [],
     avatar: null,
     workspaceId: null,
     error: gist(error instanceof Error ? error.message : String(error), CHAT_TEXT_MAX) || '알 수 없는 오류'
   }
 }
 
+/**
+ * A bot as read, with the addresses agent mail reaches it at: its chats, and the Runs its working
+ * workers belong to (mail to `run:<id>` goes to that Run's coordinator).
+ * @typedef {{ bot: import('../src/protocol').Bot, chatIds: string[], runIds: string[] }} Read
+ */
+
 /** @returns {Promise<import('../src/protocol').Bot[]>} */
 async function listBots() {
-  const [{ bots }, { agents }, avatars] = await Promise.all([
+  const [{ bots }, { agents }, avatars, messages, objectives] = await Promise.all([
     orcaJson('bot', 'list'),
     orcaJson('agent', 'list'),
-    avatarFiles()
+    avatarFiles(),
+    // One read for every bot's mail; when it fails the bots show without it.
+    orcaJson('orchestration', 'inbox', '--limit', String(MAIL_PAGE)).then(
+      (result) => result.messages,
+      () => []
+    ),
+    // The Runs' objectives, for the tooltip; a Run without one shows its id.
+    orcaJson('orchestration', 'run-list').then(
+      (result) => new Map(result.runs.map((run) => [run.id, run.objective])),
+      () => new Map()
+    )
   ])
   // One bot that cannot be read (gone, or living on a paired server) leaves the others shown.
-  return Promise.all(bots.map((bot) => readBot(bot, agents, avatars).catch((error) => unreadable(bot, error))))
+  const read = await Promise.all(
+    bots.map((bot) =>
+      readBot(bot, agents, avatars).catch((error) => ({ bot: unreadable(bot, error), chatIds: [], runIds: [] }))
+    )
+  )
+  addMail(read, messages)
+  await addRuns(read, objectives)
+  return read.map(({ bot }) => bot)
+}
+
+/**
+ * Gives each bot the questions and handovers it sent another bot that are still out: a question
+ * no reply points back to (`payload.requestId`), a handover not yet picked up (`handled`). Items
+ * handed over with `--for bot:` come as `msg_item_…` mail; the receiving bot already shows those
+ * as "○○에게서 N건", so they are left out here.
+ * @param {Read[]} read
+ * @param {any[]} messages rows of `orca orchestration inbox`, newest first
+ */
+function addMail(read, messages) {
+  const bots = new Map()
+  for (const { bot, chatIds, runIds } of read) {
+    chatIds.forEach((id) => bots.set(`orca_session_id:${id}`, bot))
+    runIds.forEach((id) => bots.set(`run:${id}`, bot))
+  }
+  const answered = new Set(messages.map((message) => message.payload?.requestId).filter(Boolean))
+  for (const message of messages) {
+    const from = bots.get(message.from)
+    const to = bots.get(message.to)
+    if (!from || !to || from === to || message.id.startsWith('msg_item_')) {
+      continue
+    }
+    const out =
+      (message.type === 'question' && !answered.has(message.id)) || (message.type === 'handoff' && !message.handled)
+    if (out) {
+      from.mail.push({ toId: to.id, to: to.name, kind: message.type, subject: gist(message.subject, CHAT_TEXT_MAX) })
+    }
+  }
+}
+
+/**
+ * Gives each bot the progress of the Runs its working workers belong to: tasks completed out of
+ * all, and the decision gates still pending. A Run that cannot be read is left out.
+ * @param {Read[]} read
+ * @param {Map<string, string>} objectives each Run's objective, by Run id
+ */
+async function addRuns(read, objectives) {
+  const ids = [...new Set(read.flatMap(({ runIds }) => runIds))]
+  const runs = new Map(
+    await Promise.all(ids.map(async (id) => [id, await runOf(id, objectives.get(id)).catch(() => null)]))
+  )
+  for (const { bot, runIds } of read) {
+    bot.runs = runIds.flatMap((id) => runs.get(id) ?? [])
+  }
+}
+
+/**
+ * @param {string} id
+ * @param {string | undefined} objective
+ * @returns {Promise<import('../src/protocol').Run>}
+ */
+async function runOf(id, objective) {
+  const [{ tasks }, { gates }] = await Promise.all([
+    orcaJson('orchestration', 'task-list', '--run', id),
+    orcaJson('orchestration', 'gate-list', '--run', id, '--status', 'pending')
+  ])
+  return {
+    objective: gist(objective, CHAT_TEXT_MAX) || id,
+    done: tasks.filter((task) => task.status === 'completed').length,
+    total: tasks.length,
+    gates: gates.map((gate) => gist(gate.question, CHAT_TEXT_MAX))
+  }
 }
 
 /**
  * @param {any} bot a row of `orca bot list`
  * @param {any[]} agents the rows of `orca agent list`
  * @param {Map<string, string>} avatars
- * @returns {Promise<import('../src/protocol').Bot>}
+ * @returns {Promise<Read>}
  */
 async function readBot(bot, agents, avatars) {
   const [{ chats }, { items }, avatar] = await Promise.all([
@@ -273,29 +394,33 @@ async function readBot(bot, agents, avatars) {
   const workers = new Map(
     await Promise.all(links.map(async (link) => [link.ref, await workerAgent(link, agents)]))
   )
-  const open = items.map((item) => itemOf(item, bot.id, workers))
+  const runIds = [...new Set((await Promise.all(links.map(dispatchInfo))).flatMap(({ runId }) => runId ?? []))]
+  const now = Date.now()
+  const open = items.map((item) => itemOf(item, bot.id, workers, now))
   // A worker is its own agent, never one of the bot's chats, so the same work can only show
   // twice by name: a chat titled like an open item or one of its workers is left out.
   const shown = new Set(open.flatMap((item) => [item.title, ...item.workers.map((worker) => worker.title)]))
   // A worker stopped at a permission prompt needs the owner as much as an item does.
   const stuck = [...workers.values()].filter((agent) => NEEDS_PERSON.includes(agent?.state))
   const working = new Set(own.filter((agent) => agent.state === 'working').map((agent) => agent.orcaSessionId))
-  const waits = items
-    .filter((item) => item.status === 'needs_you')
+  // An item the owner snoozed needs them only once it wakes.
+  const asking = items.filter((item) => item.status === 'needs_you')
+  const needing = asking.filter((item) => snoozedUntil(item, now) === null)
+  const waits = needing
     .map((item) => item.updatedAt ?? item.lastActivityAt)
     .concat(stuck.map((agent) => agent.updatedAt))
     .filter((time) => typeof time === 'number')
   const activity = activityOf(own)
   // `blocked` and `waiting` both mean a chat needs a person; which one depends on the agent.
   const needsYou =
-    items.some((item) => item.status === 'needs_you') ||
+    needing.length > 0 ||
     stuck.length > 0 ||
     own.some((agent) => NEEDS_PERSON.includes(agent.state))
   const latest = chats.reduce(
     (newest, chat) => (typeof chat.lastActivityAt === 'number' && chat.lastActivityAt > (newest?.lastActivityAt ?? 0) ? chat : newest),
     null
   )
-  return {
+  const result = {
     id: bot.id,
     name: bot.name,
     activity,
@@ -303,12 +428,18 @@ async function readBot(bot, agents, avatars) {
     // A chat waiting on its owner has no item, so it adds no time; a stuck worker counts from
     // its agent's last change.
     needsSince: waits.length > 0 ? Math.min(...waits) : null,
+    snoozed: asking.length - needing.length,
     lastActivityAt: latest?.lastActivityAt ?? null,
     // Only a bot that is done or idle shows what it closed, so only those pay for the extra read;
     // one that fails falls back to the last answer instead of hiding the bot.
     lastClosed: needsYou || activity === 'working' ? null : await lastClosed(bot.name).catch(() => null),
     lastSaid: gist(latest?.lastSaid, CHAT_TEXT_MAX),
-    items: open.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)),
+    // Snoozed items go after the rest, so the row shows one that matters now.
+    items: open.sort(
+      (a, b) =>
+        Number(a.snoozedUntil !== null) - Number(b.snoozedUntil !== null) ||
+        STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)
+    ),
     chats: chats
       .filter((chat) => working.has(chat.id) && !shown.has(chat.title))
       .map((chat) => ({
@@ -319,8 +450,12 @@ async function readBot(bot, agents, avatars) {
     avatar,
     // For a bot's folder workspace this id is also the one `workspace.open` takes.
     workspaceId: own.find((agent) => agent.orcaSessionId === home?.id)?.worktreeId ?? null,
-    error: null
+    error: null,
+    // Filled in once every bot is read.
+    mail: [],
+    runs: []
   }
+  return { bot: result, chatIds: chats.map((chat) => chat.id), runIds }
 }
 
 /** @type {import('orca/worker').Activate} */

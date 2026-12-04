@@ -2,7 +2,7 @@
 // labels each row with the bot's name, profile image, workers and current work, lists every
 // bot's open work under the room, and shows a tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
-import type { Activity, Bot, Item } from './protocol'
+import type { Activity, Bot, Decision, Item, Mail, Run } from './protocol'
 import {
   blinkOn,
   botAt,
@@ -86,6 +86,12 @@ function span(minutes: number): string {
   return minutes < 60 ? `${minutes}분` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}시간` : `${Math.floor(minutes / (24 * 60))}일`
 }
 
+/** How long until a time (ms): `곧` under a minute, then `N분 뒤` and up. */
+function until(time: number): string {
+  const minutes = Math.floor((time - Date.now()) / MINUTE)
+  return minutes < 1 ? '곧' : `${span(minutes)} 뒤`
+}
+
 /** How long ago a time (ms) was: `방금` under a minute, then `N분 전` and up. */
 function ago(time: number): string {
   const minutes = Math.floor((Date.now() - time) / MINUTE)
@@ -130,6 +136,10 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   if (wait) {
     name.append(element('span', wait.long ? 'since long' : 'since', wait.text))
   }
+  // Snoozed questions are not counted as needing the owner; they show apart, here.
+  if (bot.snoozed > 0) {
+    name.append(element('span', 'snoozed', `💤 미룸${bot.snoozed > 1 ? ` ${bot.snoozed}` : ''}`))
+  }
   tag.append(name)
   const labels = [tag]
   if (bot.error) {
@@ -138,24 +148,37 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     return labels
   }
 
+  // Beside the workers: how many not drawn, and how far the Runs they belong to have got.
   const workers = workerCount(bot)
   const drawn = shownWorkers(bot, width)
-  if (workers > drawn) {
-    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + WORKER_Y + 4, width - WORK_X - drawn * WORKER_STEP)
-    more.append(element('div', 'more', `+${workers - drawn}`))
+  const progress = runProgress(bot.runs)
+  if (workers > drawn || progress) {
+    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + WORKER_Y + 4, width - WORK_X - drawn * WORKER_STEP - 2)
+    const line = element('div', 'more')
+    line.textContent = [...(workers > drawn ? [`+${workers - drawn}`] : []), ...(progress ? [progress] : [])].join(' ')
+    more.append(line)
     labels.push(more)
   }
 
   const [item] = bot.items
   const [chat] = bot.chats
+  const [mail] = bot.mail
   const stuck = workerList(bot).filter((worker) => worker.waiting).length
-  if (!item && !chat && stuck === 0) {
+  if (!item && !chat && !mail && stuck === 0) {
     return labels
   }
   // Everything on the right in one card, the workers standing on the floor under it.
   const card = box('card', WORK_X, y + 2, width - WORK_X - 2)
   card.dataset.row = String(index)
   labels.push(card)
+  // Toward the bot it waits on: ↑ above, ↓ below. The list below and the tooltip have every one.
+  if (mail) {
+    const to = bots.findIndex((other) => other.id === mail.toId)
+    const line = element('div', 'mail', `✉️${to < index ? '↑' : '↓'}`)
+    const more = bot.mail.length > 1 ? ` 외 ${bot.mail.length - 1}` : ''
+    line.append(element('span', 'title', `${mailText(mail)}${more}`))
+    card.append(line)
+  }
   // Each line is cut to fit (the item's title at two lines); the list below and the tooltip have all of it.
   if (chat) {
     // The title can be vague or stale, so the line shows the request; the tooltip has the title.
@@ -171,6 +194,11 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     const title = element('div', `work ${item.status}`)
     title.append(element('span', 'title two-lines', item.title))
     card.append(title)
+    if (item.wait) {
+      const line = element('div', 'wait', '⏳')
+      line.append(element('span', 'title', item.wait))
+      card.append(line)
+    }
     // Like the handovers below, from every open item, not only the one shown.
     const prs = [...new Map(bot.items.flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()]
     if (prs.length > 0) {
@@ -196,6 +224,27 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   return labels
 }
 
+/** What a bot's question or handover still waits on, by the bot it went to. */
+function mailText(mail: Mail): string {
+  return mail.kind === 'question' ? `${mail.to}의 답을 기다림` : `${mail.to}에게 넘김 · 아직 안 받음`
+}
+
+/** Tasks completed out of all across the Runs, and the decision gates still pending: `태스크 12/15 · 게이트 1`. */
+function runProgress(runs: Run[]): string {
+  if (runs.length === 0) {
+    return ''
+  }
+  const done = runs.reduce((sum, run) => sum + run.done, 0)
+  const total = runs.reduce((sum, run) => sum + run.total, 0)
+  const gates = runs.reduce((sum, run) => sum + run.gates.length, 0)
+  return `태스크 ${done}/${total}${gates > 0 ? ` · 게이트 ${gates}` : ''}`
+}
+
+/** A decision's quick replies on one line, the recommended one marked; read only. */
+function repliesText(decision: Decision): string {
+  return decision.replies.map((reply) => `${reply.label}${reply.recommended ? ' (추천)' : ''}`).join(' · ')
+}
+
 /** One line of the list: a status chip, then the title, cut to one line, whole on hover. */
 function taskLine(className: string, state: string, text: string, full: string, tail = ''): HTMLElement {
   const [indent, chip] = className.startsWith('handed ') ? ['handed', className.slice(7)] : ['', className]
@@ -209,21 +258,46 @@ function taskLine(className: string, state: string, text: string, full: string, 
   return line
 }
 
-/** An item, then the workers it was handed to: waiting at a prompt, or working. */
+/** An item, what it waits on, then the workers it was handed to: waiting at a prompt, or working. */
 function itemLines(item: Item): HTMLElement[] {
   const [state, label] =
-    item.status === 'needs_you' ? ['st-needs', '질문 대기'] : item.status === 'in_progress' ? ['st-working', '작업 중'] : ['st-done', '대기']
+    item.snoozedUntil !== null && item.status === 'needs_you'
+      ? ['st-done', '💤 미룸']
+      : item.status === 'needs_you'
+        ? ['st-needs', '질문 대기']
+        : item.status === 'in_progress'
+          ? ['st-working', '작업 중']
+          : ['st-done', '대기']
   return [
     taskLine(state, label, item.title, item.title, item.from ? `${item.from}에게서` : ''),
+    ...(item.wait ? [noteLine(`⏳ ${item.wait}`)] : []),
     ...item.workers.map((worker) =>
       taskLine(worker.waiting ? 'handed st-approval' : 'handed st-working', worker.waiting ? '❗ 승인 대기' : '작업 중', worker.title, `워커: ${worker.title}`)
     )
   ]
 }
 
+/** A muted line under the one before it, cut to one line, whole on hover. */
+function noteLine(text: string): HTMLElement {
+  const line = element('li', 'task note')
+  const title = element('span', 'title', text)
+  title.title = text
+  line.append(title)
+  return line
+}
+
+/** A Run the bot coordinates: its progress, then each decision gate still pending. */
+function runLines(run: Run): HTMLElement[] {
+  return [
+    taskLine('st-done', 'Run', run.objective, run.objective, `${run.done}/${run.total} 완료`),
+    ...run.gates.map((gate) => noteLine(`게이트 대기: ${gate}`))
+  ]
+}
+
 /**
  * Under the room, every bot's open work, one line each: items needing the owner and in
- * progress, the chats it works in without an item, then the items waiting or planned.
+ * progress, questions and handovers it sent other bots that are still out, the chats it works
+ * in without an item, the items waiting or planned, then the Runs its workers belong to.
  */
 function renderTasks(): void {
   tasks.replaceChildren(
@@ -235,15 +309,21 @@ function renderTasks(): void {
         name.append(element('span', 'empty', '정보를 못 읽음'))
         return group
       }
-      const now = bot.items.filter((item) => item.status === 'needs_you' || item.status === 'in_progress')
+      const now = bot.items.filter(
+        (item) => (item.status === 'needs_you' && item.snoozedUntil === null) || item.status === 'in_progress'
+      )
       const later = bot.items.filter((item) => !now.includes(item))
       const lines = [
         ...now.flatMap(itemLines),
+        ...bot.mail.map((mail) =>
+          taskLine('st-mail', mail.kind === 'question' ? '✉️ 답 대기' : '✉️ 넘김', mail.subject, `${mailText(mail)} · ${mail.subject}`, `→ ${mail.to}`)
+        ),
         ...bot.chats.map((chat) => {
           const text = chat.asked || chat.title || '제목 없음'
           return taskLine('st-working', '💬 작업 중', text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text)
         }),
-        ...later.flatMap(itemLines)
+        ...later.flatMap(itemLines),
+        ...bot.runs.flatMap(runLines)
       ]
       if (lines.length === 0) {
         name.append(element('span', 'empty', '열린 일 없음'))
@@ -438,9 +518,7 @@ function leadLines(bot: Bot): HTMLElement[] {
   }
   if (bot.needsYou) {
     return [
-      ...bot.items.flatMap((item) =>
-        item.ask ? [lead('needs', `❗ ${item.ask.text}`, item.ask.decisions > 0 ? `· 질문 ${item.ask.decisions}개` : '')] : []
-      ),
+      ...bot.items.flatMap((item) => (item.ask && item.snoozedUntil === null ? askLines(item.ask) : [])),
       ...workerList(bot)
         .filter((worker) => worker.waiting)
         .map((worker) => lead('needs', `❗ 워커 승인 대기 · ${worker.title}`))
@@ -457,6 +535,21 @@ function leadLines(bot: Bot): HTMLElement[] {
     ]
   }
   return bot.lastSaid ? [lead('', `마지막 답 · ${bot.lastSaid}`)] : []
+}
+
+/**
+ * What an item asks: its gist and how many decisions, then each decision's question and its quick
+ * replies, the recommended one marked. Read only: the owner answers in Orca.
+ */
+function askLines(ask: NonNullable<Item['ask']>): HTMLElement[] {
+  const many = ask.decisions.length > 1
+  return [
+    lead('needs', `❗ ${ask.text}`, ask.decisions.length > 0 ? `· 질문 ${ask.decisions.length}개` : ''),
+    ...ask.decisions.flatMap((decision, i) => [
+      element('div', 'decision', `${many ? `${i + 1}. ` : ''}${decision.question}`),
+      ...(decision.replies.length > 0 ? [element('div', 'detail', `선택지: ${repliesText(decision)}`)] : [])
+    ])
+  ]
 }
 
 function botUnder(event: MouseEvent): number {
@@ -495,11 +588,20 @@ function showTip(event: MouseEvent): void {
         .map(([what, text]) => element('div', 'detail', `${what}: ${text}`))
     )
   }
+  for (const mail of bot.mail) {
+    tip.append(
+      element('div', 'item', `✉️ ${mail.to}에게 ${mail.kind === 'question' ? '질문 · 답을 기다림' : '넘김 · 아직 안 받음'}`),
+      element('div', 'detail', mail.subject)
+    )
+  }
   // Items come newest change first, so the last one needing the owner is the one waiting longest.
-  const oldest = bot.items.map((item) => item.status).lastIndexOf('needs_you')
+  // A snoozed one is not waiting on the owner yet.
+  const oldest = bot.items.map((item) => (item.snoozedUntil === null ? item.status : null)).lastIndexOf('needs_you')
   const wait = waited(bot)
   bot.items.forEach((item, i) => {
     const details = [
+      ...(item.snoozedUntil !== null ? [`💤 미룸 · ${until(item.snoozedUntil)} 다시`] : []),
+      ...(item.wait ? [`⏳ ${item.wait}`] : []),
       ...(item.from ? [`${item.from}에게서 받음`] : []),
       ...item.workers.map((worker) => `${worker.waiting ? '워커 승인 대기' : '워커 작업 중'}: ${worker.title}`),
       ...item.prs.map((pr) => `PR ${pr.ref}${pr.state ? ` (${pr.state})` : ''}`)
@@ -510,6 +612,13 @@ function showTip(event: MouseEvent): void {
       ...details.map((detail) => element('div', 'detail', detail))
     )
   })
+  for (const run of bot.runs) {
+    tip.append(
+      element('div', 'item', `Run · ${run.objective}`),
+      element('div', 'detail', `태스크 ${run.done}/${run.total} 완료`),
+      ...run.gates.map((gate) => element('div', 'detail', `결정 게이트 대기: ${gate}`))
+    )
+  }
   if (bot.workspaceId) {
     tip.append(element('div', 'hint', '클릭하면 이 봇의 워크스페이스를 엽니다.'))
   }

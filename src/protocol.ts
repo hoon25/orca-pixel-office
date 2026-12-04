@@ -3,12 +3,20 @@
 /** What the bot's own chats are doing; `done` lasts a while after it finishes, then it is `idle`. */
 export type Activity = 'working' | 'done' | 'idle'
 
+/** One decision a `needs_you` item asks: its question line and the quick replies offered. */
+export type Decision = {
+  /** The question's first line, cut short. */
+  question: string
+  /** Each quick reply's label, cut short; `recommended` marks the one the bot suggests. */
+  replies: { label: string; recommended: boolean }[]
+}
+
 /** What a `needs_you` item asks its owner. */
 export type Ask = {
   /** The question's gist, or the first line of its text, cut short. */
   text: string
-  /** How many separate decisions it asks for; 0 when it asks none. */
-  decisions: number
+  /** The separate decisions it asks for; empty when it asks none. */
+  decisions: Decision[]
 }
 
 /** The item a bot closed last, done or canceled. */
@@ -26,6 +34,10 @@ export type Item = {
   status: 'needs_you' | 'in_progress' | 'waiting' | 'planned'
   /** What it asks its owner; null unless it is `needs_you` with a question. */
   ask: Ask | null
+  /** What a `waiting` item waits on and what wakes it, cut short; null otherwise. */
+  wait: string | null
+  /** Until when the owner put it off (ms); null unless that time is still to come. */
+  snoozedUntil: number | null
   /** The name of the bot that handed the item over, when another bot made it. */
   from: string | null
   /** The workers still working on it; `waiting` when one is stopped at a permission prompt or question. */
@@ -44,14 +56,37 @@ export type Chat = {
   said: string
 }
 
+/** A question or handover one bot sent another that is still out: unanswered, or not picked up. */
+export type Mail = {
+  /** The receiving bot's id and name. */
+  toId: string
+  to: string
+  /** `question` waits for an answer; `handoff` waits for the other bot to pick it up. */
+  kind: 'question' | 'handoff'
+  subject: string
+}
+
+/** An orchestration Run the bot coordinates: one its working workers belong to. */
+export type Run = {
+  /** The Run's objective, cut short; its id when Orca gives none. */
+  objective: string
+  /** Its tasks that are completed, and all of them. */
+  done: number
+  total: number
+  /** The questions of its decision gates still pending, cut short. */
+  gates: string[]
+}
+
 export type Bot = {
   id: string
   name: string
   activity: Activity
-  /** An item, a chat or a worker of the bot is waiting on its owner; a bot can be working meanwhile. */
+  /** An item, a chat or a worker of the bot is waiting on its owner; a bot can be working meanwhile. Snoozed items do not count. */
   needsYou: boolean
-  /** When the oldest `needs_you` item or waiting worker started waiting (ms); null when none does. */
+  /** When the oldest `needs_you` item or waiting worker started waiting (ms); null when none does. Snoozed items do not count. */
   needsSince: number | null
+  /** How many of its `needs_you` items the owner snoozed. */
+  snoozed: number
   /** The latest `lastActivityAt` of its chats (ms); null when none has one. */
   lastActivityAt: number | null
   /** Read only when the bot is done or idle and does not need its owner; null otherwise or when it closed nothing. */
@@ -62,6 +97,10 @@ export type Bot = {
   items: Item[]
   /** Its working chats, except ones an item already shows by the same title. */
   chats: Chat[]
+  /** Questions and handovers it sent other bots that are still out. */
+  mail: Mail[]
+  /** The Runs its working workers belong to, with their progress. */
+  runs: Run[]
   /** Changes when the bot's profile image does; null when it has none. */
   avatar: number | null
   /** The workspace the bot's Home chat is in, for `office.open`; null when Orca lists no agent for it. */
