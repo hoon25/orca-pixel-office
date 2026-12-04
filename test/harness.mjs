@@ -1,0 +1,221 @@
+// Runs the real panel (src/panel.ts) against the real worker (worker/main.mjs) in plain Node: a
+// small fake DOM, a clock the test moves, and a stand-in `orca` CLI (test/bin/orca) that reads
+// the bots, agents and items from a JSON file the test rewrites.
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mountWorker } from 'orca/testing'
+import * as worker from '../worker/main.mjs'
+
+const bin = fileURLToPath(new URL('./bin', import.meta.url))
+
+class FakeElement {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase()
+    this.children = []
+    this.className = ''
+    this.dataset = {}
+    this.style = { setProperty() {} }
+    this.hidden = false
+    this.offsetTop = 0
+    this.offsetHeight = 0
+    this.listeners = {}
+    this.calls = []
+    const element = this
+    this.classList = {
+      contains: (name) => element.className.split(/\s+/).includes(name),
+      add: (name) => element.classList.toggle(name, true),
+      remove: (name) => element.classList.toggle(name, false),
+      toggle(name, on) {
+        const names = element.className.split(/\s+/).filter((n) => n && n !== name)
+        if (on ?? !element.classList.contains(name)) {
+          names.push(name)
+        }
+        element.className = names.join(' ')
+      }
+    }
+  }
+  get textContent() {
+    return this.children.map((child) => (typeof child === 'string' ? child : child.textContent)).join('')
+  }
+  set textContent(text) {
+    this.children = text ? [String(text)] : []
+  }
+  append(...nodes) {
+    this.children.push(...nodes)
+  }
+  prepend(...nodes) {
+    this.children.unshift(...nodes)
+  }
+  replaceChildren(...nodes) {
+    this.children = nodes
+  }
+  addEventListener(event, handler) {
+    this.listeners[event] = handler
+  }
+  setAttribute() {}
+  /** Every element under this one, depth first. */
+  *descendants() {
+    for (const child of this.children) {
+      if (typeof child !== 'string') {
+        yield child
+        yield* child.descendants()
+      }
+    }
+  }
+  /** Only `.class` selectors; the panel's other queries find nothing, which it handles. */
+  querySelectorAll(selector) {
+    const match = /^\.([\w-]+)$/.exec(selector)
+    return match ? [...this.descendants()].filter((node) => node.classList.contains(match[1])) : []
+  }
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] ?? null
+  }
+  closest() {
+    return null
+  }
+  getContext() {
+    const canvas = this
+    return new Proxy(
+      {},
+      {
+        get(target, key) {
+          if (key === 'fillRect') {
+            return (...rect) => canvas.calls.push([target.fillStyle, ...rect])
+          }
+          return key in target ? target[key] : () => {}
+        },
+        set(target, key, value) {
+          target[key] = value
+          return true
+        }
+      }
+    )
+  }
+}
+
+/**
+ * Starts the panel and its worker on `state` (see test/bin/orca); once per test file. The clock starts at `now` and
+ * moves only with `advance`; the panel's timers run as it passes their times.
+ */
+export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z')) {
+  const dir = mkdtempSync(join(tmpdir(), 'pixel-office-'))
+  const file = join(dir, 'state.json')
+  writeFileSync(file, JSON.stringify(state))
+  writeFileSync(`${file}.calls`, '')
+  process.env.FAKE_ORCA_STATE = file
+  process.env.PATH = `${bin}:${process.env.PATH}`
+
+  let clock = now
+  Date.now = () => clock
+  const timers = []
+  globalThis.setInterval = (fn, ms) => timers.push({ fn, ms, due: clock + ms })
+
+  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated']
+  const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
+  const canvas = new FakeElement('canvas')
+  globalThis.document = {
+    getElementById: (id) => byId[id],
+    querySelector: (selector) => (selector === 'canvas' ? canvas : null),
+    createElement: (tag) => new FakeElement(tag),
+    body: { clientWidth: 400 },
+    documentElement: { style: { setProperty() {} } }
+  }
+  globalThis.window = { addEventListener() {} }
+  globalThis.Image = class extends FakeElement {
+    constructor() {
+      super('img')
+    }
+  }
+
+  const host = await mountWorker(worker)
+  let inFlight = 0
+  const listeners = {}
+  globalThis.orca = {
+    plugin: {
+      request(name, input) {
+        inFlight++
+        return host.request(name, input).finally(() => inFlight--)
+      }
+    },
+    on: (event, handler) => {
+      ;(listeners[event] ??= []).push(handler)
+    },
+    settings: { get: async () => null, onDidChange() {} }
+  }
+
+  /** Waits until no request is out and the panel has drawn what came back. */
+  async function settle() {
+    for (let quiet = 0; quiet < 3; ) {
+      await new Promise((resolve) => setImmediate(resolve))
+      quiet = inFlight === 0 ? quiet + 1 : 0
+    }
+  }
+
+  // The panel starts when its module loads, so a test file opens one panel only: each file runs
+  // in its own process.
+  await import('../src/panel.ts')
+  await settle()
+
+  const panel = {
+    byId,
+    canvas,
+    /** Replaces part of the state the stand-in CLI answers from. */
+    update(change) {
+      Object.assign(state, change(state) ?? {})
+      writeFileSync(file, JSON.stringify(state))
+    },
+    /** Moves the clock, running each panel timer that comes due, and waits for what they started. */
+    async advance(ms) {
+      const end = clock + ms
+      for (;;) {
+        const next = timers.filter((timer) => timer.due <= end).sort((a, b) => a.due - b.due)[0]
+        if (!next) {
+          break
+        }
+        clock = next.due
+        next.due += next.ms
+        next.fn()
+        await settle()
+      }
+      clock = end
+    },
+    /** Delivers an Orca event as the host would. */
+    async emit(event, payload) {
+      for (const handler of listeners[event] ?? []) {
+        handler(payload)
+      }
+      await settle()
+    },
+    /** Moves the pointer over bot number `index`'s desk. */
+    hover(index) {
+      const event = { offsetX: 10 * 3, offsetY: (24 + index * 52 + 20) * 3 }
+      canvas.listeners.pointermove(event)
+    },
+    /** The summary line, the tooltip (when shown) and the list under the room. */
+    text() {
+      return {
+        counts: byId.counts.textContent,
+        tip: byId.tip.hidden ? '' : byId.tip.textContent,
+        tasks: byId.tasks.textContent
+      }
+    },
+    /** Whether the last frame drew a row's blinking floor, over the next blink-lit frames. */
+    async flashing() {
+      let seen = false
+      // Three frames on, three off: six frames always include a lit one.
+      for (let i = 0; i < 6; i++) {
+        canvas.calls = []
+        await panel.advance(160)
+        seen ||= canvas.calls.some(([color]) => color === '#f4a3a6')
+      }
+      return seen
+    },
+    /** The `orca` commands run so far. */
+    calls() {
+      return readFileSync(`${file}.calls`, 'utf8').split('\n').filter(Boolean)
+    }
+  }
+  return panel
+}
