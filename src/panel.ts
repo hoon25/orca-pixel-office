@@ -10,6 +10,9 @@ import {
   cellOrigin,
   drawOffice,
   LABEL_Y,
+  PORTRAIT,
+  PORTRAIT_X,
+  PORTRAIT_Y,
   roomHeight,
   roomWidth,
   ROW,
@@ -47,7 +50,11 @@ const HISTORY_KEEP_MS = 2 * MINUTE
 const HISTORY_CHECK_MS = 15_000
 
 const office = document.getElementById('office') as HTMLElement
-const canvas = document.querySelector('canvas') as HTMLCanvasElement
+/** The room at the back, the bots' profile images over it, the bots and their desks in front. */
+const room = document.getElementById('room') as HTMLCanvasElement
+const portraits = document.getElementById('portraits') as HTMLElement
+const canvas = document.getElementById('desks') as HTMLCanvasElement
+const roomCtx = room.getContext('2d') as CanvasRenderingContext2D
 const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
 const labels = document.getElementById('labels') as HTMLElement
 const tip = document.getElementById('tip') as HTMLElement
@@ -71,6 +78,8 @@ let width = 96
 let tick = 0
 /** The room's looks, from the `theme` setting. */
 let theme = themeFor(null)
+/** From the `character` setting: whether bots sit behind their desks as their profile images. */
+let showImages = false
 /**
  * Each bot's '지난 일', by bot id: what was read and when, or why it could not be. Read only when
  * it opens; kept while the panel is open, never stored.
@@ -82,6 +91,8 @@ const historyLoading = new Set<string>()
 
 /** Profile images by bot and image version, kept so each is asked for and decoded once. */
 const avatars = new Map<string, HTMLImageElement>()
+/** The same images as shown behind the desks, by the same key: an element shows in one place only. */
+const deskImages = new Map<string, HTMLImageElement>()
 
 function avatarKey(bot: Bot): string {
   return `${bot.id}:${bot.avatar}`
@@ -532,9 +543,12 @@ function layout(): void {
   const panelWidth = document.body.clientWidth
   scale = scaleFor(panelWidth)
   width = roomWidth(panelWidth, scale)
-  canvas.width = width
-  canvas.height = height
+  for (const layer of [room, canvas]) {
+    layer.width = width
+    layer.height = height
+  }
   office.style.width = `${width * scale}px`
+  placePortraits()
   labels.replaceChildren(...bots.flatMap(rowLabels))
   fitTitles()
   renderCounts()
@@ -562,7 +576,42 @@ function fitTitles(): void {
 
 function draw(): void {
   renderClock()
-  drawOffice(ctx, bots, width, tick, new Set(flashUntil.keys()), theme)
+  drawOffice(roomCtx, ctx, bots, width, tick, new Set(flashUntil.keys()), theme, (bot) => portrait(bot) !== null)
+}
+
+/** A bot's profile image once it has loaded, when bots show as images; otherwise the pixel person. */
+function portrait(bot: Bot): HTMLImageElement | null {
+  const image = showImages && !bot.error ? avatars.get(avatarKey(bot)) : undefined
+  return image?.complete && image.naturalWidth > 0 ? image : null
+}
+
+/**
+ * Puts each bot's profile image behind its desk, at screen resolution, between the room and the
+ * bots' layer; bots without one keep the pixel person that layer draws. Runs whenever what
+ * `portrait` says or the rows' places can change: a layout, an image loading, the setting.
+ */
+function placePortraits(): void {
+  portraits.replaceChildren(
+    ...bots.flatMap((bot, index) => {
+      const image = portrait(bot)
+      if (!image) {
+        return []
+      }
+      const key = avatarKey(bot)
+      let shown = deskImages.get(key)
+      if (!shown) {
+        shown = new Image()
+        shown.className = 'portrait'
+        shown.src = image.src
+        deskImages.set(key, shown)
+      }
+      const { x, y } = cellOrigin(index)
+      shown.style.left = `${(x + PORTRAIT_X) * scale}px`
+      shown.style.top = `${(y + PORTRAIT_Y) * scale}px`
+      shown.style.width = shown.style.height = `${PORTRAIT * scale}px`
+      return [shown]
+    })
+  )
 }
 
 /**
@@ -590,6 +639,8 @@ function loadAvatars(): void {
     }
     const image = new Image()
     image.className = 'avatar'
+    // Decoding ends after `src` is set: only then can the image go behind the desk.
+    image.addEventListener('load', placePortraits)
     avatars.set(key, image)
     // A bot whose image cannot be read keeps its name tag without one.
     orca.plugin.request('office.avatar', { botId: bot.id }).then(
@@ -849,9 +900,18 @@ function paintChrome({ card, chips }: Theme): void {
   }
 }
 paintChrome(theme)
+/** Picking pixel people or bot images in Settings repaints the room right away. */
+async function loadCharacter(): Promise<void> {
+  showImages = (await orca.settings.get('character')) === 'image'
+  placePortraits()
+  draw()
+}
 orca.settings.onDidChange(({ key }) => {
   if (key === 'theme') {
     void loadTheme()
+  } else if (key === 'character') {
+    void loadCharacter()
   }
 })
 void loadTheme()
+void loadCharacter()

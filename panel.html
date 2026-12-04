@@ -54,6 +54,22 @@
         image-rendering: pixelated;
         border-radius: 4px;
       }
+      /* The bots' layer lies over the room, and the profile images between the two. */
+      #desks {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+      #portraits {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      /* A profile image behind a desk: its middle square, at screen resolution, not pixelated. */
+      .portrait {
+        position: absolute;
+        object-fit: cover;
+      }
       /* Boxes over a bot's row in the theme's card colors: the name tag under the desk, the card on the right. */
       .label {
         position: absolute;
@@ -417,7 +433,9 @@
   <body>
     <div id="summary"><span id="counts"></span><span id="updated"></span></div>
     <div id="office">
-      <canvas></canvas>
+      <canvas id="room"></canvas>
+      <div id="portraits"></div>
+      <canvas id="desks"></canvas>
       <div id="labels"></div>
       <div id="tip" hidden></div>
     </div>

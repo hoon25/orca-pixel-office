@@ -1,4 +1,6 @@
 // Draws the office one pixel at a time on a small grid; the panel scales it up nearest-neighbor.
+// Two layers: the room and its blinking floors at the back, the bots and their desks in front.
+// The panel puts the bots' profile images between them, at screen resolution.
 import type { Bot, Item } from './protocol'
 import {
   BUBBLE_ALERT,
@@ -47,6 +49,14 @@ const WALL = 24
 const TILE = 16
 /** The floor of a row that just started needing its owner, every other blink. */
 const FLASH = '#f4a3a6'
+
+/**
+ * A bot's profile image sits behind its desk in place of the pixel person: a square this wide,
+ * its top-left corner this far into the bot's row (sprite pixels).
+ */
+export const PORTRAIT = 16
+export const PORTRAIT_X = 16
+export const PORTRAIT_Y = 9
 
 /** Screen pixels per sprite pixel for a panel this wide (screen pixels). */
 export function scaleFor(panelWidth: number): number {
@@ -105,12 +115,10 @@ function drawBot(
   width: number,
   tick: number,
   flashing: boolean,
-  colors: Palette
+  colors: Palette,
+  portrait: boolean
 ): void {
   const { x, y } = cellOrigin(index)
-  if (flashing && blinkOn(tick)) {
-    rect(ctx, FLASH, 0, y, width, ROW)
-  }
   if (bot.error) {
     // Nothing about the bot could be read: an empty desk.
     drawSprite(ctx, DESK, x + 8, y + 25, colors)
@@ -123,10 +131,13 @@ function drawBot(
   // A dozing head hangs low and nods slowly.
   const headY = y + 10 + (asleep ? 1 + (Math.floor(tick / 6) % 2) : 0)
 
-  drawSprite(ctx, TORSO, x + 16, y + 19, palette)
   const done = bot.activity === 'done' && !bot.needsYou
-  const head = asleep ? HEAD_ASLEEP : done ? HEAD_HAPPY : HEAD
-  drawSprite(ctx, head, x + 18, headY, palette)
+  // With a profile image, the panel shows it here, between the room and this layer.
+  if (!portrait) {
+    drawSprite(ctx, TORSO, x + 16, y + 19, palette)
+    const head = asleep ? HEAD_ASLEEP : done ? HEAD_HAPPY : HEAD
+    drawSprite(ctx, head, x + 18, headY, palette)
+  }
 
   drawSprite(ctx, DESK, x + 8, y + 25, palette)
   drawSprite(ctx, MUG, x + 10, y + 23, palette)
@@ -134,8 +145,10 @@ function drawBot(
   // Typing: the hands take turns lifting off the desk with a spark, and the lid's light blinks.
   const typing = bot.activity === 'working'
   const lifted = typing ? tick % 2 : -1
-  drawSprite(ctx, HAND, x + 17, y + 23 - (lifted === 0 ? 1 : 0), palette)
-  drawSprite(ctx, HAND, x + 29, y + 23 - (lifted === 1 ? 1 : 0), palette)
+  if (!portrait) {
+    drawSprite(ctx, HAND, x + 17, y + 23 - (lifted === 0 ? 1 : 0), palette)
+    drawSprite(ctx, HAND, x + 29, y + 23 - (lifted === 1 ? 1 : 0), palette)
+  }
   if (typing) {
     const sparkX = lifted === 0 ? x + 14 : x + 32
     rect(ctx, ROOM.W, sparkX, y + 19, 2, 1)
@@ -200,18 +213,29 @@ export function shownWorkers(bot: Bot, width: number): number {
 }
 
 /**
- * Paints the whole room, `width` wide, in `theme` for animation step `tick`; a step is about a
- * sixth of a second. The rows of the bots in `flashing` blink.
+ * Paints the office, `width` wide, in `theme` for animation step `tick`; a step is about a sixth
+ * of a second. `back` gets the room, `front` (transparent) the bots, so a profile image put
+ * between them sits behind the desk. The rows of the bots in `flashing` blink. A bot for which
+ * `portrait` is true has no pixel person: the panel shows its image there.
  */
 export function drawOffice(
-  ctx: CanvasRenderingContext2D,
+  back: CanvasRenderingContext2D,
+  front: CanvasRenderingContext2D,
   bots: readonly Bot[],
   width: number,
   tick: number,
   flashing: ReadonlySet<string>,
-  theme: Theme
+  theme: Theme,
+  portrait: (bot: Bot) => boolean
 ): void {
   const colors = { ...ROOM, ...theme.colors }
-  drawRoom(ctx, width, roomHeight(bots.length), theme, colors)
-  bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id), colors))
+  const height = roomHeight(bots.length)
+  drawRoom(back, width, height, theme, colors)
+  front.clearRect(0, 0, width, height)
+  bots.forEach((bot, index) => {
+    if (flashing.has(bot.id) && blinkOn(tick)) {
+      rect(back, FLASH, 0, cellOrigin(index).y, width, ROW)
+    }
+    drawBot(front, bot, index, width, tick, flashing.has(bot.id), colors, portrait(bot))
+  })
 }

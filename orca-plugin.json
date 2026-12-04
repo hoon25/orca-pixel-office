@@ -38,6 +38,21 @@
           "워크샵"
         ],
         "default": "office"
+      },
+      {
+        "key": "character",
+        "title": "책상 뒤 캐릭터",
+        "description": "책상 뒤에 픽셀 사람을 그릴지, 봇 프로필 이미지를 넣을지 고릅니다. 모든 봇에 같이 적용됩니다. 프로필 이미지가 없거나 못 불러온 봇은 픽셀 사람으로 나옵니다.",
+        "type": "string",
+        "enum": [
+          "pixel",
+          "image"
+        ],
+        "enumLabels": [
+          "픽셀 사람",
+          "봇 이미지"
+        ],
+        "default": "pixel"
       }
     ]
   },

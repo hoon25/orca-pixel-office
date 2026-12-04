@@ -35,6 +35,8 @@ Orca 플러그인입니다. 오른쪽 사이드 패널에 2D 도트 사무실을
 
 Orca 설정 → 플러그인 → Pixel Office의 `테마`(설정 키 `theme`)에서 고릅니다. 바꾸면 패널이 바로 다시 그립니다.
 
+책상 뒤에 앉는 모습은 같은 곳의 `책상 뒤 캐릭터`(설정 키 `character`)에서 고릅니다. `픽셀 사람`(`pixel`, 기본값)은 지금처럼 픽셀 사람을 그리고, `봇 이미지`(`image`)는 그 자리에 봇의 프로필 이미지를 가운데 기준 정사각형으로 잘라, 도트로 줄이지 않고 화면 해상도 그대로 넣습니다. 노트북과 머그는 이미지 앞에 놓입니다. 모든 봇에 같이 적용되고, 프로필 이미지가 없거나 못 불러온 봇은 픽셀 사람으로 나옵니다.
+
 | 기본 사무실 (`office`) | 야간 사무실 (`night`) | 카페 (`cafe`) | 워크샵 (`workshop`) |
 | --- | --- | --- | --- |
 | ![기본 사무실](docs/theme-office.png) | ![야간 사무실](docs/theme-night.png) | ![카페](docs/theme-cafe.png) | ![워크샵](docs/theme-workshop.png) |
@@ -225,7 +227,7 @@ orca plugin types . && npx -p typescript tsc -p .   # 선택: 타입 검사
 ```
 panel.html        캔버스와 툴팁이 들어 있는 패널 페이지
 src/panel.ts      워커에 봇 목록을 묻고, 캔버스를 움직이고, 요약 줄·이름표·하는 일 목록·지난 일·툴팁을 띄움
-src/scene.ts      방과 봇을 96px 이상 폭의 작은 격자에 한 줄씩 그림
+src/scene.ts      방과 봇을 96px 이상 폭의 작은 격자에 한 줄씩 그림(방은 뒤 캔버스, 봇은 앞 캔버스, 프로필 이미지는 그 사이)
 src/themes.ts     테마별 벽·바닥·소품·책상 색
 src/sprites.ts    도트 그림(문자열 배열)과 색
 src/protocol.ts   패널과 워커가 주고받는 타입
