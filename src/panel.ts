@@ -24,6 +24,7 @@ import {
   WORKER_ALERT_RISE,
   workerCount,
   workerList,
+  WORKER_MIDDLE,
   WORKER_STEP,
   WORKER_Y
 } from './scene'
@@ -56,6 +57,8 @@ const HISTORY_CHECK_MS = 15_000
  */
 const LAST_READ_KEY = 'lastRead'
 const AVATAR_KEY = 'avatar:'
+/** The cards and the '+N' label end this far (screen pixels) from the panel's right edge at any scale, as the summary and the list do. */
+const EDGE = 8
 
 const office = document.getElementById('office') as HTMLElement
 /** The room at the back, the bots' profile images over it, the bots and their desks in front. */
@@ -86,6 +89,8 @@ let neededBefore: Map<string, boolean> | null = null
 const flashUntil = new Map<string, number>()
 /** Screen pixels per sprite pixel: a whole number, so sprite pixels stay square. */
 let scale = 1
+/** How wide the panel is, in screen pixels. */
+let panelWidth = 288
 /** How wide the room is, in sprite pixels: as wide as the panel, within limits. */
 let width = 96
 let tick = 0
@@ -151,13 +156,28 @@ function waited(bot: Bot): { text: string; long: boolean } | null {
   return { text: span(minutes), long: minutes >= 120 }
 }
 
-/** A box of lines placed over the room, in sprite pixels. */
+/** A box of lines placed over the room: where in sprite pixels, how wide in screen pixels. */
 function box(className: string, x: number, y: number, width: number): HTMLElement {
   const node = element('div', `label ${className}`)
   node.style.left = `${x * scale}px`
   node.style.top = `${y * scale}px`
-  node.style.width = `${width * scale}px`
+  node.style.width = `${width}px`
   return node
+}
+
+/** How wide a box starting `x` sprite pixels in must be to end `EDGE` short of the panel's right edge (screen pixels). */
+function toEdge(x: number): number {
+  return panelWidth - EDGE - x * scale
+}
+
+/** A line of the card: an icon in its column, then the text. */
+function cardLine(className: string, icon: string, text: string): HTMLElement {
+  const line = element('div', className)
+  line.append(element('span', 'icon', icon))
+  if (text) {
+    line.append(element('span', 'title', text))
+  }
+  return line
 }
 
 /**
@@ -167,8 +187,9 @@ function box(className: string, x: number, y: number, width: number): HTMLElemen
  */
 function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const { y } = cellOrigin(index)
-  const tag = box('tag', 0, y + LABEL_Y, CELL)
-  const name = element('div', 'name', bot.name)
+  const tag = box('tag', 0, y + LABEL_Y, CELL * scale)
+  const name = element('div', 'name')
+  name.append(element('span', 'who', bot.name))
   const avatar = avatars.get(avatarKey(bot))
   if (avatar?.src) {
     name.prepend(avatar)
@@ -177,15 +198,15 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   if (wait) {
     name.append(element('span', wait.long ? 'since long' : 'since', wait.text))
   }
-  // Snoozed questions are not counted as needing the owner; they show apart, here.
+  // Snoozed questions are not counted as needing the owner; they show apart, here, as 💤 and how many past one.
   if (bot.snoozed > 0) {
-    name.append(element('span', 'snoozed', `💤 미룸${bot.snoozed > 1 ? ` ${bot.snoozed}` : ''}`))
+    name.append(element('span', 'snoozed', `💤${bot.snoozed > 1 ? ` ${bot.snoozed}` : ''}`))
   }
   tag.append(name)
   const labels = [tag]
   if (bot.error) {
     tag.classList.add('unreadable')
-    tag.append(element('div', 'unread', '정보를 못 읽음'))
+    name.append(element('span', 'unread', '못 읽음'))
     return labels
   }
 
@@ -194,7 +215,8 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const drawn = shownWorkers(bot, width)
   const progress = runProgress(bot.runs)
   if (workers > drawn || progress) {
-    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + WORKER_Y + 4, width - WORK_X - drawn * WORKER_STEP - 2)
+    const left = WORK_X + drawn * WORKER_STEP
+    const more = box('tag', left, y + WORKER_MIDDLE, toEdge(left))
     const line = element('div', 'more')
     line.textContent = [...(workers > drawn ? [`+${workers - drawn}`] : []), ...(progress ? [progress] : [])].join(' ')
     more.append(line)
@@ -209,36 +231,28 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     return labels
   }
   // Everything on the right in one card, the workers standing on the floor under it.
-  const card = box('card', WORK_X, y + 2, width - WORK_X - 2)
+  const card = box('card', WORK_X, y + 2, toEdge(WORK_X))
   card.dataset.row = String(index)
   labels.push(card)
   // Toward the bot it waits on: ↑ above, ↓ below, none when it is hidden. The list below and the tooltip have every one.
   if (mail) {
     const to = bots.findIndex((other) => other.id === mail.toId)
-    const line = element('div', 'mail', `✉️${to === -1 ? '' : to < index ? '↑' : '↓'}`)
+    const arrow = to === -1 ? '' : to < index ? '↑ ' : '↓ '
     const more = bot.mail.length > 1 ? ` 외 ${bot.mail.length - 1}` : ''
-    line.append(element('span', 'title', `${mailText(mail)}${more}`))
-    card.append(line)
+    card.append(cardLine('mail', '✉️', `${arrow}${mailText(mail)}${more}`))
   }
   // Each line is cut to fit (the item's title at two lines); the list below and the tooltip have all of it.
   if (chat) {
     // The title can be vague or stale, so the line shows the request; the tooltip has the title.
     // A chat without a request yet shows its title instead.
-    const line = element('div', 'chat', '💬')
-    const text = chat.asked || chat.title
-    if (text) {
-      line.append(element('span', 'title', text))
-    }
-    card.append(line)
+    card.append(cardLine('chat', '💬', chat.asked || chat.title || ''))
   }
   if (item) {
     const title = element('div', `work ${item.status}`)
     title.append(element('span', 'title two-lines', item.title))
     card.append(title)
     if (item.wait) {
-      const line = element('div', 'wait', '⏳')
-      line.append(element('span', 'title', item.wait))
-      card.append(line)
+      card.append(cardLine('wait', '⏳', item.wait))
     }
     // Like the handovers below, from every open item, not only the one shown.
     const prs = [...new Map(bot.items.flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()]
@@ -270,7 +284,7 @@ function mailText(mail: Mail): string {
   return mail.kind === 'question' ? `${mail.to}의 답을 기다림` : `${mail.to}에게 넘김 · 아직 안 받음`
 }
 
-/** Tasks completed out of all across the Runs, and the decision gates still pending: `태스크 12/15 · 게이트 1`. */
+/** Tasks completed out of all across the Runs, and the decision gates still pending: `12/15 · 게이트 1`. */
 function runProgress(runs: Run[]): string {
   if (runs.length === 0) {
     return ''
@@ -278,7 +292,7 @@ function runProgress(runs: Run[]): string {
   const done = runs.reduce((sum, run) => sum + run.done, 0)
   const total = runs.reduce((sum, run) => sum + run.total, 0)
   const gates = runs.reduce((sum, run) => sum + run.gates.length, 0)
-  return `태스크 ${done}/${total}${gates > 0 ? ` · 게이트 ${gates}` : ''}`
+  return `${done}/${total}${gates > 0 ? ` · 게이트 ${gates}` : ''}`
 }
 
 /** A decision's quick replies on one line, the recommended one marked; read only. */
@@ -511,7 +525,7 @@ function renderCounts(): void {
   for (const bot of bots) {
     tally[bot.error ? 'unread' : bot.needsYou ? 'needs' : bot.activity === 'working' ? 'working' : bot.activity]++
   }
-  const parts: (string | HTMLElement)[] = []
+  const parts: HTMLElement[] = []
   if (tally.needs > 0) {
     parts.push(element('span', 'chip needs st-needs', `확인 필요 ${tally.needs}`))
   }
@@ -524,11 +538,11 @@ function renderCounts(): void {
     }
   }
   if (tally.idle > 0) {
-    parts.push(`대기 ${tally.idle}`)
+    parts.push(element('span', '', `대기 ${tally.idle}`))
   }
   const hidden = hiddenBots().length
   if (tally.needs + tally.working + tally.done + tally.unread === 0 && (bots.length > 0 || hidden === 0)) {
-    parts.splice(0, parts.length, '모두 대기 중')
+    parts.splice(0, parts.length, element('span', '', '모두 대기 중'))
   }
   // A bot that could not be read is not counted as idle.
   if (tally.unread > 0) {
@@ -568,16 +582,19 @@ function renderClock(): void {
 
 function layout(): void {
   const height = roomHeight(bots.length)
-  const panelWidth = document.body.clientWidth
+  panelWidth = document.body.clientWidth
   scale = scaleFor(panelWidth)
   width = roomWidth(panelWidth, scale)
   for (const layer of [room, canvas]) {
     layer.width = width
     layer.height = height
+    layer.style.width = `${width * scale}px`
   }
   // Sizing a canvas clears it.
   roomDrawn = null
-  office.style.width = `${width * scale}px`
+  // The room fills the panel; the 1-3px it is drawn past the right edge are cut off, its corners kept round.
+  office.style.width = `${panelWidth}px`
+  room.style.clipPath = `inset(0 ${width * scale - panelWidth}px 0 0 round 4px)`
   placePortraits()
   // With every bot hidden the room stays, empty, and the line under it says how to bring them back.
   empty.hidden = created.length === 0 || bots.length > 0
@@ -588,20 +605,29 @@ function layout(): void {
   draw()
 }
 
-/** An item's title gets a second line only where that keeps it above the workers standing below. */
+/**
+ * A card ends at least 2px above the workers standing below it. Where it would reach them, the
+ * item's title loses its second line, then lines go from the bottom up: the PRs, what the item
+ * waits on, the chat, the mail. The item's title and the chips always stay.
+ */
 function fitTitles(): void {
   bots.forEach((bot, index) => {
-    if (bot.error || workerCount(bot) === 0) {
+    const card = labels.querySelector<HTMLElement>(`.card[data-row="${index}"]`)
+    if (!card || workerCount(bot) === 0) {
       return
     }
     // A stopped worker's ❗ stands above its head.
     const rise = workerList(bot).some((worker) => worker.waiting) ? WORKER_ALERT_RISE : 0
-    const top = (cellOrigin(index).y + WORKER_Y - rise) * scale
-    for (const title of labels.querySelectorAll<HTMLElement>(`.card[data-row="${index}"] .two-lines`)) {
-      const box = title.closest('.card') as HTMLElement
-      if (box.offsetTop + box.offsetHeight > top) {
-        title.classList.remove('two-lines')
+    const top = (cellOrigin(index).y + WORKER_Y - rise) * scale - 2
+    const cuts = [
+      () => card.querySelector('.two-lines')?.classList.remove('two-lines'),
+      ...['.pr', '.wait', '.chat', '.mail'].map((line) => () => card.querySelector(line)?.remove())
+    ]
+    for (const cut of cuts) {
+      if (card.offsetTop + card.offsetHeight <= top) {
+        break
       }
+      cut()
     }
   })
 }
