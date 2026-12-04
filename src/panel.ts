@@ -127,9 +127,10 @@ function explain(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** A number of minutes in the largest whole unit: `30분`, `2시간`, `1일`. */
-function span(minutes: number): string {
-  return minutes < 60 ? `${minutes}분` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}시간` : `${Math.floor(minutes / (24 * 60))}일`
+/** A number of minutes in the largest whole unit: `30분`, `2시간`, `1일`; `short`, `30m`, `2h`, `1d`. */
+function span(minutes: number, short = false): string {
+  const [m, h, d] = short ? ['m', 'h', 'd'] : ['분', '시간', '일']
+  return minutes < 60 ? `${minutes}${m}` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}${h}` : `${Math.floor(minutes / (24 * 60))}${d}`
 }
 
 /** How long until a time (ms): `곧` under a minute, then `N분 뒤` and up. */
@@ -145,7 +146,7 @@ function ago(time: number): string {
 }
 
 /** How long a bot has waited on its owner, once it is half an hour; two hours or more is `long`. */
-function waited(bot: Bot): { text: string; long: boolean } | null {
+function waited(bot: Bot): { text: string; short: string; long: boolean } | null {
   if (bot.needsSince === null) {
     return null
   }
@@ -153,7 +154,7 @@ function waited(bot: Bot): { text: string; long: boolean } | null {
   if (minutes < 30) {
     return null
   }
-  return { text: span(minutes), long: minutes >= 120 }
+  return { text: span(minutes), short: span(minutes, true), long: minutes >= 120 }
 }
 
 /** A box of lines placed over the room: where in sprite pixels, how wide in screen pixels. */
@@ -189,6 +190,7 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const { y } = cellOrigin(index)
   const tag = box('tag', 0, y + LABEL_Y, CELL * scale)
   const name = element('div', 'name')
+  name.title = bot.name
   name.append(element('span', 'who', bot.name))
   const avatar = avatars.get(avatarKey(bot))
   if (avatar?.src) {
@@ -196,11 +198,9 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   }
   const wait = waited(bot)
   if (wait) {
-    name.append(element('span', wait.long ? 'since long' : 'since', wait.text))
-  }
-  // Snoozed questions are not counted as needing the owner; they show apart, here, as 💤 and how many past one.
-  if (bot.snoozed > 0) {
-    name.append(element('span', 'snoozed', `💤${bot.snoozed > 1 ? ` ${bot.snoozed}` : ''}`))
+    const since = element('span', wait.long ? 'since long' : 'since', wait.text)
+    since.dataset.short = wait.short
+    name.append(since)
   }
   tag.append(name)
   const labels = [tag]
@@ -599,10 +599,38 @@ function layout(): void {
   // With every bot hidden the room stays, empty, and the line under it says how to bring them back.
   empty.hidden = created.length === 0 || bots.length > 0
   labels.replaceChildren(...bots.flatMap(rowLabels))
+  fitNames()
   fitTitles()
   renderCounts()
   renderTasks()
   draw()
+}
+
+/**
+ * A name tag wider than its desk keeps the name readable: the wait shortens first (`2시간` →
+ * `2h`), then the name is cut short, to three characters at least; only then does the wait go,
+ * left to the tooltip. The whole name shows on hover.
+ */
+function fitNames(): void {
+  for (const name of labels.querySelectorAll<HTMLElement>('.name')) {
+    const who = name.querySelector<HTMLElement>('.who')
+    const since = name.querySelector<HTMLElement>('.since')
+    if (!who || !since || who.scrollWidth <= who.clientWidth) {
+      continue
+    }
+    since.textContent = since.dataset.short ?? ''
+    if (who.scrollWidth <= who.clientWidth) {
+      continue
+    }
+    // How wide the name is cut to three characters, with the same mark the cut uses.
+    const full = who.textContent ?? ''
+    who.textContent = full.length > 3 ? `${full.slice(0, 3)}…` : full
+    const least = who.scrollWidth
+    who.textContent = full
+    if (who.clientWidth < least) {
+      since.remove()
+    }
+  }
 }
 
 /**
@@ -998,20 +1026,31 @@ function showTip(event: MouseEvent): void {
   }
   tip.style.top = `${(cellOrigin(index).y + ROW) * scale}px`
 }
-canvas.addEventListener('pointermove', showTip)
-canvas.addEventListener('pointerleave', () => {
+function hideTip(): void {
   pointer = null
   tip.hidden = true
-})
+}
 // The plugin API cannot pick a chat tab, so a click opens the workspace the bot's Home chat is in.
-canvas.addEventListener('click', (event) => {
+function openWorkspace(event: MouseEvent): void {
   const workspaceId = bots[botUnder(event)]?.workspaceId
   if (workspaceId) {
     orca.plugin.request('office.open', { workspaceId }).catch((error) => {
       note.textContent = `워크스페이스를 열지 못했습니다: ${explain(error)}`
     })
   }
-})
+}
+canvas.addEventListener('pointermove', showTip)
+canvas.addEventListener('pointerleave', hideTip)
+canvas.addEventListener('click', openWorkspace)
+// A name tag takes the pointer to show the whole name on hover; over it the room still shows
+// that bot's tooltip and opens its workspace.
+function overRoom(event: MouseEvent): MouseEvent {
+  const room = canvas.getBoundingClientRect()
+  return { offsetX: event.clientX - room.left, offsetY: event.clientY - room.top } as MouseEvent
+}
+labels.addEventListener('pointermove', (event) => showTip(overRoom(event as MouseEvent)))
+labels.addEventListener('pointerleave', hideTip)
+labels.addEventListener('click', (event) => openWorkspace(overRoom(event as MouseEvent)))
 
 // A timer, not requestAnimationFrame: the room keeps moving while Orca's window is in the background.
 setInterval(() => {

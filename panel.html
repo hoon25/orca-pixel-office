@@ -368,8 +368,10 @@
         font-size: 13px;
         font-weight: 600;
         line-height: 18px;
+        /* Takes the pointer so the whole name shows on hover. */
+        pointer-events: auto;
       }
-      /* Only the name is cut short when the tag is wider than the desk; the wait and 💤 after it stay whole. */
+      /* Only the name is cut short when the tag is wider than the desk, to three characters at least (see fitNames). */
       .name .who {
         min-width: 0;
         overflow: hidden;
@@ -401,12 +403,6 @@
       .since.long {
         font-weight: 600;
         color: var(--needs-bg);
-      }
-      /* Questions the owner snoozed: kept apart from the needs-you count and wait. */
-      .snoozed {
-        font-size: 0.84em;
-        font-weight: 400;
-        color: var(--card-muted);
       }
       /* '+N · 12/15' beside the workers: its middle on theirs, its right end on the card's, cut short past it. */
       .label.tag:has(.more) {
