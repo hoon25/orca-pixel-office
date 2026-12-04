@@ -104,6 +104,12 @@
         font-weight: 600;
         color: var(--needs-bg);
       }
+      /* Questions the owner snoozed: kept apart from the needs-you count and wait. */
+      .snoozed {
+        font-size: 0.84em;
+        font-weight: 400;
+        color: var(--card-muted);
+      }
       .label.tag:has(.more) {
         align-items: flex-start;
       }
@@ -127,6 +133,17 @@
       .more {
         font-size: 0.84em;
         line-height: 1.3;
+        color: var(--card-muted);
+      }
+      /* A waiting item's reason, and a question or handover still out to another bot: one line each. */
+      .wait,
+      .mail {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        line-height: 1.3;
+      }
+      .wait {
         color: var(--card-muted);
       }
       .pr {
@@ -215,6 +232,12 @@
         color: var(--done-fg);
         background: var(--done-bg);
       }
+      /* A question or handover out to another bot: a chip in the card's own colors. */
+      .st-mail {
+        box-shadow: inset 0 0 0 1px var(--card-border);
+        color: var(--card-fg);
+        background: var(--card-bg);
+      }
       /* The tooltip in the theme's card colors. */
       #tip {
         position: absolute;
@@ -251,6 +274,10 @@
         align-items: flex-end;
         gap: 4px;
       }
+      #tip .decision {
+        padding-left: 8px;
+        font-weight: 600;
+      }
       #tip .lead.needs {
         color: var(--needs-bg);
       }
@@ -259,6 +286,7 @@
       }
       /* A long question, answer or note stops at two lines instead of covering the room. */
       #tip .clamp,
+      #tip .decision,
       #tip .detail {
         min-width: 0;
         display: -webkit-box;
@@ -332,6 +360,11 @@
       .task .state {
         min-width: 4.6em;
         text-align: center;
+      }
+      /* A waiting item's reason or a Run's pending gate, under its line. */
+      .task.note {
+        padding-left: 14px;
+        color: var(--orca-muted-foreground, #999);
       }
       .task .title {
         min-width: 0;
