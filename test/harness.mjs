@@ -81,9 +81,12 @@ class FakeElement {
       }
     }
   }
-  /** Only `.class` selectors; the panel's other queries find nothing, which it handles. */
+  /** Only `.class` and tag selectors; the panel's other queries find nothing, which it handles. */
   querySelectorAll(selector) {
     const match = /^\.([\w-]+)$/.exec(selector)
+    if (/^[a-z]+$/.test(selector)) {
+      return [...this.descendants()].filter((node) => node.tagName === selector.toUpperCase())
+    }
     return match ? [...this.descendants()].filter((node) => node.classList.contains(match[1])) : []
   }
   querySelector(selector) {
@@ -114,9 +117,10 @@ class FakeElement {
 
 /**
  * Starts the panel and its worker on `state` (see test/bin/orca); once per test file. The clock starts at `now` and
- * moves only with `advance`; the panel's timers run as it passes their times.
+ * moves only with `advance`; the panel's timers run as it passes their times. `stored` is what the
+ * plugin's storage holds before the panel opens.
  */
-export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z')) {
+export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pixel-office-'))
   const file = join(dir, 'state.json')
   writeFileSync(file, JSON.stringify(state))
@@ -129,7 +133,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
   const timers = []
   globalThis.setInterval = (fn, ms) => timers.push({ fn, ms, due: clock + ms })
 
-  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu']
+  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty']
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
   byId.menu.hidden = true
   byId.gear = new FakeElement('button')
@@ -180,8 +184,27 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
         changeSetting(key, value)
       },
       onDidChange: (handler) => settingListeners.push(handler)
+    },
+    storage: {
+      get: async (key) => storage.values[key] ?? null,
+      async set(key, value) {
+        storage.writes.push(['set', key, value])
+        if (storage.refuse) {
+          throw new Error(storage.refuse)
+        }
+        storage.values[key] = value
+      },
+      async delete(key) {
+        storage.writes.push(['delete', key])
+        if (storage.refuse) {
+          throw new Error(storage.refuse)
+        }
+        delete storage.values[key]
+      }
     }
   }
+  /** The plugin's storage and each write to it; `refuse` makes writes fail with that message. */
+  const storage = { values: { ...stored }, writes: [], refuse: null }
   /** What the host stores; `refuse` makes `settings.set` fail with that message. */
   const settings = { values: {}, sets: [], refuse: null }
   const settingListeners = []
@@ -209,6 +232,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'))
     byId,
     room,
     settings,
+    storage,
     /** Changes a setting the way Orca's Settings screen does. */
     async setInSettings(key, value) {
       changeSetting(key, value)

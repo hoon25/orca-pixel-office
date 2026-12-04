@@ -7,9 +7,9 @@ import { office } from './office.mjs'
 
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
 
-/** Each section's title and its rows, a checked row marked with ✓. */
+/** Each setting's title and its rows, a checked row marked with ✓. */
 function menuText(panel) {
-  return panel.byId.menu.querySelectorAll('.section').map((section) => ({
+  return panel.byId.menu.querySelectorAll('.section').filter((section) => section.querySelector('.section-title')).map((section) => ({
     title: section.querySelector('.section-title').textContent,
     rows: section
       .querySelectorAll('.option')
@@ -49,6 +49,8 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
     manifest.contributes.settings.map(({ enumLabels }) => enumLabels)
   )
   assert.equal(document.activeElement, row(panel, '기본 사무실'))
+  // Under the settings, the row that opens the bot list.
+  assert.equal(menu.querySelectorAll('.option').at(-1).textContent, '봇 순서와 숨김›')
 
   // A pick: saved, checked, applied to the room, the menu still open.
   await panel.click(row(panel, '야간 사무실'))
@@ -77,7 +79,10 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
   // rows, round from the last to the first; Esc closes and gives the keyboard back to the gear.
   assert.equal(document.activeElement, row(panel, '봇 이미지'))
   await panel.dispatch('keydown', { key: 'ArrowDown' })
+  assert.equal(document.activeElement, row(panel, '봇 순서와 숨김›'))
+  await panel.dispatch('keydown', { key: 'ArrowDown' })
   assert.equal(document.activeElement, row(panel, '기본 사무실'))
+  await panel.dispatch('keydown', { key: 'ArrowUp' })
   await panel.dispatch('keydown', { key: 'ArrowUp' })
   assert.equal(document.activeElement, row(panel, '봇 이미지'))
   await panel.dispatch('keydown', { key: 'Escape' })

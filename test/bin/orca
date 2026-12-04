@@ -24,7 +24,8 @@ function answer() {
     case 'orchestration run-list':
       return { runs: [] }
     case 'bot chats':
-      return { chats: state.chats[flag('--bot')] ?? [] }
+      // A bot named in `unreadable` cannot be read.
+      return state.unreadable?.includes(flag('--bot')) ? null : { chats: state.chats[flag('--bot')] ?? [] }
     case 'bot item list': {
       const wanted = flag('--status')?.split(',').map((status) => status.replace('-', '_'))
       const open = ['needs_you', 'in_progress', 'waiting', 'planned']

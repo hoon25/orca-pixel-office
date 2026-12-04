@@ -76,7 +76,9 @@
         z-index: 10;
         display: grid;
         gap: 2px;
-        width: 176px;
+        width: 214px;
+        max-height: 70vh;
+        overflow-y: auto;
         box-sizing: border-box;
         padding: 8px;
         border: 1px solid var(--orca-border, #45464c);
@@ -122,6 +124,168 @@
       #menu .option[aria-checked='true']::after {
         margin-left: auto;
         content: '✓';
+      }
+      #menu .option .go {
+        margin-left: auto;
+        color: var(--orca-muted-foreground, #999);
+      }
+      #menu button:disabled {
+        opacity: 0.3;
+        cursor: default;
+      }
+      /* The seat order screen: only the list scrolls once the menu reaches 70% of the panel. */
+      #menu.seats {
+        display: flex;
+        flex-direction: column;
+      }
+      #menu .back,
+      #menu .reset,
+      #menu .toggle,
+      #menu .move {
+        border-radius: 4px;
+        font: inherit;
+        color: inherit;
+        background: none;
+        cursor: pointer;
+      }
+      #menu .back {
+        align-self: flex-start;
+        padding: 2px 4px;
+        border: 0;
+        font-weight: 600;
+      }
+      #menu .back:hover,
+      #menu .toggle:hover,
+      #menu .reset:hover:not(:disabled),
+      #menu .move:hover:not(:disabled) {
+        background: var(--orca-accent, #ffffff18);
+      }
+      #menu .seat-list {
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #menu .seat {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 2px 2px 6px;
+      }
+      #menu .seat-number {
+        flex: none;
+        min-width: 1.2em;
+        color: var(--orca-muted-foreground, #999);
+        font-variant-numeric: tabular-nums;
+      }
+      #menu .seat-label {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #menu .seat-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* A hidden bot keeps its place, dimmed and unnumbered; its '확인 필요' chip does not dim. */
+      #menu .seat.off .seat-number,
+      #menu .seat.off .seat-name {
+        opacity: 0.5;
+      }
+      #menu .toggle {
+        flex: none;
+        width: 34px;
+        height: 20px;
+        padding: 0;
+        border: 1px solid var(--orca-border, #45464c);
+        font-size: 10.5px;
+      }
+      #menu .toggle[aria-pressed='true'] {
+        color: var(--orca-muted-foreground, #999);
+        background: var(--orca-accent, #ffffff26);
+      }
+      #menu .moves {
+        flex: none;
+        display: flex;
+        gap: 2px;
+      }
+      #menu .move {
+        flex: none;
+        width: 22px;
+        height: 20px;
+        padding: 0;
+        border: 1px solid var(--orca-border, #45464c);
+        font-size: 9px;
+      }
+      #menu .seat-buttons {
+        flex: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 4px;
+      }
+      #menu .reset,
+      #empty .show-all {
+        padding: 3px 6px;
+        border: 1px solid var(--orca-border, #45464c);
+        font-size: 11px;
+      }
+      /* '숨김 N' at the end of the counts, quiet; pressing it opens the bot list. */
+      #counts .hidden-count {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 3px;
+        border: 0;
+        border-radius: 3px;
+        font: inherit;
+        color: var(--orca-muted-foreground, #999);
+        background: none;
+        cursor: pointer;
+      }
+      #counts .hidden-count:hover {
+        background: var(--orca-accent, #ffffff18);
+      }
+      #counts .hidden-count:focus-visible,
+      #empty .show-all:focus-visible {
+        outline: 2px solid var(--orca-ring, #7fb8ff);
+        outline-offset: 1px;
+      }
+      #empty {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        margin: 8px;
+        color: var(--orca-muted-foreground, #999);
+      }
+      #empty[hidden] {
+        display: none;
+      }
+      #empty .show-all {
+        border-radius: 4px;
+        font-family: inherit;
+        color: var(--orca-foreground, #ddd);
+        background: none;
+        cursor: pointer;
+      }
+      #empty .show-all:hover {
+        background: var(--orca-accent, #ffffff18);
+      }
+      #menu .foot {
+        flex: none;
+        margin: 6px 0 0;
+        font-size: 11px;
+        color: var(--orca-muted-foreground, #999);
       }
       /* A theme's wall, skirting and floor, top to bottom. */
       #menu .swatch {
@@ -539,6 +703,7 @@
       <div id="tip" hidden></div>
     </div>
     <p id="note"></p>
+    <div id="empty" hidden></div>
     <div id="tasks"></div>
     <script type="module" src="src/panel.ts"></script>
   </body>
