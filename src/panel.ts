@@ -8,8 +8,10 @@ import {
   botAt,
   CELL,
   cellOrigin,
-  drawOffice,
+  drawBack,
+  drawFront,
   LABEL_Y,
+  litRows,
   PORTRAIT,
   PORTRAIT_X,
   PORTRAIT_Y,
@@ -48,6 +50,12 @@ const MINUTE = 60_000
 /** How long a bot's '지난 일' is kept before it is read again, and how often open ones are checked. */
 const HISTORY_KEEP_MS = 2 * MINUTE
 const HISTORY_CHECK_MS = 15_000
+/**
+ * Plugin storage keys: the last whole read, so an opening panel shows it before the first read
+ * lands; and each bot's shrunk profile image, by `AVATAR_KEY` and the bot's id.
+ */
+const LAST_READ_KEY = 'lastRead'
+const AVATAR_KEY = 'avatar:'
 
 const office = document.getElementById('office') as HTMLElement
 /** The room at the back, the bots' profile images over it, the bots and their desks in front. */
@@ -70,6 +78,8 @@ let bots: Bot[] = []
 /** When the bots were last read, and whether the latest try failed. */
 let readAt: number | null = null
 let failed = false
+/** Whether the bots shown are the stored ones from before the panel opened, not read yet. */
+let stored = false
 /** Which bots needed their owner at the last read; null until the first read. */
 let neededBefore: Map<string, boolean> | null = null
 /** Until when each bot that just started needing its owner blinks, by bot id. */
@@ -551,7 +561,7 @@ function renderClock(): void {
   }
   const age = readAt === null ? null : Math.floor((now - readAt) / MINUTE)
   const ago = age === null ? '' : age < 1 ? '방금' : `${age}분 전`
-  updated.textContent = failed ? (age === null ? '갱신 실패' : `갱신 실패 · ${ago} 상태`) : ago
+  updated.textContent = failed ? (age === null ? '갱신 실패' : `갱신 실패 · ${ago} 상태`) : stored ? `마지막 갱신 ${ago}` : ago
   updated.classList.toggle('failed', failed)
   counts.querySelector('.needs')?.classList.toggle('dim', flashUntil.size > 0 && !blinkOn(tick))
 }
@@ -565,6 +575,8 @@ function layout(): void {
     layer.width = width
     layer.height = height
   }
+  // Sizing a canvas clears it.
+  roomDrawn = null
   office.style.width = `${width * scale}px`
   placePortraits()
   // With every bot hidden the room stays, empty, and the line under it says how to bring them back.
@@ -594,9 +606,20 @@ function fitTitles(): void {
   })
 }
 
+/** What the room at the back shows now; null once it must be painted again. */
+let roomDrawn: { theme: Theme; rows: number; width: number; lit: string } | null = null
+
+/** Paints the bots every step; the room behind them only when its size, theme or blinking floors change. */
 function draw(): void {
   renderClock()
-  drawOffice(roomCtx, ctx, bots, width, tick, new Set(flashUntil.keys()), theme, (bot) => portrait(bot) !== null)
+  const flashing = new Set(flashUntil.keys())
+  const lit = litRows(bots, tick, flashing)
+  const shown = { theme, rows: bots.length, width, lit: lit.join(' ') }
+  if (!roomDrawn || (Object.keys(shown) as (keyof typeof shown)[]).some((key) => shown[key] !== roomDrawn?.[key])) {
+    drawBack(roomCtx, bots.length, width, lit, theme)
+    roomDrawn = shown
+  }
+  drawFront(ctx, bots, width, tick, flashing, theme, (bot) => portrait(bot) !== null)
 }
 
 /** A bot's profile image once it has loaded, when bots show as images; otherwise the pixel person. */
@@ -650,7 +673,10 @@ function noteNewNeeds(): void {
   neededBefore = new Map(bots.map((bot) => [bot.id, bot.needsYou]))
 }
 
-/** Asks for each profile image the panel does not have yet, one request per bot. */
+/**
+ * Gets each profile image the panel does not have yet: from storage when the stored one is of the
+ * same version, otherwise from the worker, one request per bot, then stores it.
+ */
 function loadAvatars(): void {
   for (const bot of bots) {
     const key = avatarKey(bot)
@@ -662,14 +688,35 @@ function loadAvatars(): void {
     // Decoding ends after `src` is set: only then can the image go behind the desk.
     image.addEventListener('load', placePortraits)
     avatars.set(key, image)
-    // A bot whose image cannot be read keeps its name tag without one.
-    orca.plugin.request('office.avatar', { botId: bot.id }).then(
-      ({ dataUrl }) => {
-        image.src = dataUrl
-        layout()
-      },
-      () => {}
-    )
+    void loadAvatar(bot, image)
+  }
+}
+
+async function loadAvatar(bot: Bot, image: HTMLImageElement): Promise<void> {
+  const storageKey = AVATAR_KEY + bot.id
+  const saved = (await orca.storage.get(storageKey).catch(() => null)) as { avatar: number; dataUrl: string } | null
+  if (saved?.avatar === bot.avatar) {
+    image.src = saved.dataUrl
+  } else {
+    try {
+      image.src = (await orca.plugin.request('office.avatar', { botId: bot.id })).dataUrl
+    } catch {
+      // A bot whose image cannot be read keeps its name tag without one.
+      return
+    }
+    // Replaces the bot's older image; a panel without storage asks again next time.
+    orca.storage.set(storageKey, { avatar: bot.avatar, dataUrl: image.src }).catch(() => {})
+  }
+  layout()
+}
+
+/** Drops the stored images of bots that are gone or have none any more; hidden bots keep theirs. */
+async function forgetAvatars(): Promise<void> {
+  const kept = new Set(created.filter((bot) => bot.avatar !== null).map((bot) => AVATAR_KEY + bot.id))
+  for (const key of await orca.storage.keys()) {
+    if (key.startsWith(AVATAR_KEY) && !kept.has(key)) {
+      await orca.storage.delete(key)
+    }
   }
 }
 
@@ -691,6 +738,8 @@ function statusText(bot: Bot): string {
 
 let loading = false
 let stale = false
+/** Whether a whole read has landed since the panel opened. */
+let readWhole = false
 async function refresh(): Promise<void> {
   // One request at a time: a burst of agent events asks once more when the current answer lands.
   if (loading) {
@@ -699,18 +748,52 @@ async function refresh(): Promise<void> {
   }
   loading = true
   try {
-    created = (await orca.plugin.request('office.bots')).bots
+    if (!readWhole) {
+      // Until the first whole read lands, every bot's status shows first and its workers, Runs and
+      // mail follow; a bot that started needing its owner meanwhile blinks only from the next read.
+      const first = (await orca.plugin.request('office.bots', { first: true })).bots
+      await seatsRead
+      showRead(first)
+      created = (await orca.plugin.request('office.rest')).bots
+    } else {
+      created = (await orca.plugin.request('office.bots')).bots
+    }
     await seatsRead
     placeBots()
     readAt = Date.now()
     failed = false
+    stored = false
     noteNewNeeds()
     note.textContent = created.length === 0 ? '봇이 없습니다. Orca에서 봇을 만들면 여기에 자리가 생깁니다.' : saveError
+    orca.storage.set(LAST_READ_KEY, { bots: created, readAt }).catch(() => {})
+    if (!readWhole) {
+      readWhole = true
+      forgetAvatars().catch(() => {})
+    }
   } catch (error) {
     failed = true
     note.textContent = `봇 상태를 읽지 못했습니다: ${explain(error)}`
   }
   loading = false
+  showRead()
+  if (stale) {
+    stale = false
+    void refresh()
+  }
+}
+
+/**
+ * Puts the bots on screen: the rows, the summary, the list, an open tooltip and bot list, and the
+ * images. With `read`, those are the bots of a new read, put in their seats first.
+ */
+function showRead(read?: Bot[]): void {
+  if (read) {
+    created = read
+    placeBots()
+    readAt = Date.now()
+    failed = false
+    stored = false
+  }
   layout()
   // An open tooltip shows what was just read, not what was there when the pointer last moved.
   if (pointer) {
@@ -721,10 +804,24 @@ async function refresh(): Promise<void> {
   if (menuOpen && menuView === 'seats') {
     renderMenu()
   }
-  if (stale) {
-    stale = false
-    void refresh()
+}
+
+/**
+ * Shows the last whole read from storage, in the bots' seats, while the first read is out, its
+ * age on the summary line. It is not what the first read compares with: opening the panel blinks
+ * no row.
+ */
+async function showStored(): Promise<void> {
+  const last = (await orca.storage.get(LAST_READ_KEY).catch(() => null)) as { bots: Bot[]; readAt: number } | null
+  await seatsRead
+  if (!last || !Array.isArray(last.bots) || readAt !== null) {
+    return
   }
+  created = last.bots
+  placeBots()
+  readAt = last.readAt
+  stored = true
+  showRead()
 }
 
 let checking = false
@@ -896,11 +993,15 @@ setInterval(() => {
   draw()
 }, TICK_MS)
 setInterval(() => void refresh(), REFRESH_MS)
-setInterval(() => void checkNeeds(), NEEDS_CHECK_MS)
-setInterval(rereadHistories, HISTORY_CHECK_MS)
 window.addEventListener('resize', layout)
 orca.on('agent.status.changed', () => void refresh())
-void refresh()
+void showStored()
+// The quick check and the '지난 일' check start once the first read has landed, so they do not
+// add to what runs while the panel opens.
+void refresh().then(() => {
+  setInterval(() => void checkNeeds(), NEEDS_CHECK_MS)
+  setInterval(rereadHistories, HISTORY_CHECK_MS)
+})
 
 /**
  * The gear's menu: the same settings, titles and choices as Orca's Settings → Plugins → Pixel

@@ -125,14 +125,24 @@ export type Bot = {
 
 declare module 'orca' {
   interface PluginRequests {
-    /** Every bot `orca bot list` reaches, with its status worked out from its chats and items. */
-    'office.bots': { output: { bots: Bot[] } }
+    /**
+     * Every bot `orca bot list` reaches, with its status worked out from its chats and items. With
+     * `first`, it answers as soon as every bot's chats and items are read: without its mail, Runs
+     * and last closed item, and with a worker whose dispatch was never asked about found by title only.
+     * `office.rest` then answers with the whole read.
+     */
+    'office.bots': { input: { first?: boolean } | undefined; output: { bots: Bot[] } }
+    /** The whole read the panel's last `office.bots` with `first` started; a new read when there is none. */
+    'office.rest': { output: { bots: Bot[] } }
     /**
      * Whether what made a bot need its owner at the last `office.bots` has stopped: a stopped
      * worker or chat moved on, a `needs_you` item answered. Reads only that, so it is cheap.
      */
     'office.needs': { output: { changed: boolean } }
-    /** One bot's profile image as a `data:` URL. One per request: a worker answer holds 1 MiB. */
+    /**
+     * One bot's profile image as a `data:` URL, cut to its middle square and shrunk to 128 pixels
+     * when larger. One per request: a worker answer holds 1 MiB.
+     */
     'office.avatar': { input: { botId: string }; output: { dataUrl: string } }
     /** Shows a workspace in Orca, as clicking it in the sidebar does. */
     'office.open': { input: { workspaceId: string }; output: { opened: true } }

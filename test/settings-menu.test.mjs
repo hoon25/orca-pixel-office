@@ -21,11 +21,12 @@ function row(panel, label) {
   return panel.byId.menu.querySelectorAll('.option').find((option) => option.textContent === label)
 }
 
-/** Whether the room's last frame painted the night theme's wall. */
+/** Whether the room was last painted with the night theme's wall. */
 async function nightWall(panel) {
-  panel.room.calls = []
   await panel.advance(160)
-  return panel.room.calls.some(([color]) => color === '#2e3550')
+  // The room is painted again only when it changes, so this is its last wall, not this frame's.
+  const wall = panel.room.calls.findLast(([, x, y, , height]) => x === 0 && y === 0 && height === 24)
+  return wall?.[0] === '#2e3550'
 }
 
 test('the gear menu saves a pick at once, puts it back when refused, and follows Settings', async () => {

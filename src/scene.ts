@@ -213,13 +213,31 @@ export function shownWorkers(bot: Bot, width: number): number {
 }
 
 /**
- * Paints the office, `width` wide, in `theme` for animation step `tick`; a step is about a sixth
- * of a second. `back` gets the room, `front` (transparent) the bots, so a profile image put
- * between them sits behind the desk. The rows of the bots in `flashing` blink. A bot for which
- * `portrait` is true has no pixel person: the panel shows its image there.
+ * The rows whose floor is lit at animation step `tick`: those of the bots in `flashing`, every
+ * other blink. With the room's size and theme it is all the back layer depends on.
  */
-export function drawOffice(
-  back: CanvasRenderingContext2D,
+export function litRows(bots: readonly Bot[], tick: number, flashing: ReadonlySet<string>): number[] {
+  return blinkOn(tick) ? bots.flatMap((bot, index) => (flashing.has(bot.id) ? [index] : [])) : []
+}
+
+/**
+ * Paints the back layer, `width` wide, for `botCount` rows in `theme`: the room, and the floors of
+ * the rows in `lit` blinking.
+ */
+export function drawBack(back: CanvasRenderingContext2D, botCount: number, width: number, lit: readonly number[], theme: Theme): void {
+  drawRoom(back, width, roomHeight(botCount), theme, { ...ROOM, ...theme.colors })
+  for (const index of lit) {
+    rect(back, FLASH, 0, cellOrigin(index).y, width, ROW)
+  }
+}
+
+/**
+ * Paints the front layer (transparent), `width` wide, in `theme` for animation step `tick`; a step
+ * is about a sixth of a second. The bots go here, over the room `drawBack` paints, so a profile
+ * image put between the two sits behind the desk. The bots in `flashing` shake their bubble. A
+ * bot for which `portrait` is true has no pixel person: the panel shows its image there.
+ */
+export function drawFront(
   front: CanvasRenderingContext2D,
   bots: readonly Bot[],
   width: number,
@@ -229,13 +247,8 @@ export function drawOffice(
   portrait: (bot: Bot) => boolean
 ): void {
   const colors = { ...ROOM, ...theme.colors }
-  const height = roomHeight(bots.length)
-  drawRoom(back, width, height, theme, colors)
-  front.clearRect(0, 0, width, height)
+  front.clearRect(0, 0, width, roomHeight(bots.length))
   bots.forEach((bot, index) => {
-    if (flashing.has(bot.id) && blinkOn(tick)) {
-      rect(back, FLASH, 0, cellOrigin(index).y, width, ROW)
-    }
     drawBot(front, bot, index, width, tick, flashing.has(bot.id), colors, portrait(bot))
   })
 }

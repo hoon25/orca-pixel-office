@@ -6,6 +6,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { shrinkPng } from './shrink.mjs'
 
 const run = promisify(execFile)
 
@@ -83,6 +84,8 @@ let needs = { sessions: new Set(), items: new Map() }
 
 /** The agent and Run of each worker's dispatch, by dispatch id; a dispatch keeps both. */
 const dispatches = new Map()
+/** The same once answered, for a read that does not wait for `worker-show`. */
+const knownDispatches = new Map()
 
 /**
  * The Orca session id of the agent a dispatch runs and the Run it belongs to, each null when Orca
@@ -106,9 +109,20 @@ function dispatchInfo(link) {
         )
     dispatches.set(link.ref, info)
     // Only an answer is kept; a miss is asked again next time.
-    info.then(({ session }) => session ?? dispatches.delete(link.ref))
+    info.then((known) => (known.session ? knownDispatches.set(link.ref, known) : dispatches.delete(link.ref)))
   }
   return dispatches.get(link.ref)
+}
+
+/**
+ * What `dispatchInfo` already knows, without waiting: nothing yet for a dispatch not asked about
+ * before, which it starts asking about.
+ * @param {any} link
+ * @returns {{ session: string | null, runId: string | null }}
+ */
+function knownDispatch(link) {
+  void dispatchInfo(link)
+  return knownDispatches.get(link.ref) ?? { session: null, runId: null }
 }
 
 /**
@@ -116,9 +130,9 @@ function dispatchInfo(link) {
  * name the agent and exactly one agent has the worker's title.
  * @param {any} link
  * @param {any[]} agents
+ * @param {{ session: string | null }} info the dispatch's, from `dispatchInfo`
  */
-async function workerAgent(link, agents) {
-  const { session } = await dispatchInfo(link)
+function workerAgent(link, agents, { session }) {
   if (session) {
     return agents.find((agent) => agent.orcaSessionId === session) ?? null
   }
@@ -354,12 +368,15 @@ function unreadable(bot, error) {
  * @typedef {{ bot: import('../src/protocol').Bot, chatIds: string[], runIds: string[], stuckIds?: string[], needUids?: string[] }} Read
  */
 
-/** @returns {Promise<import('../src/protocol').Bot[]>} */
-async function listBots() {
-  const [{ bots }, { agents }, avatars, messages, objectives] = await Promise.all([
-    orcaJson('bot', 'list'),
-    orcaJson('agent', 'list'),
-    avatarFiles(),
+/**
+ * The first part of a read, which every bot's status needs: `orca bot list`, `orca agent list`,
+ * then each bot's chats, open items and image version. The agent mail and the Runs' objectives,
+ * which only the rest needs, are asked for at the same time and come in `extras`.
+ * @typedef {{ bot: any, chats: any[], items: any[], avatar: number | null, closed?: Promise<import('../src/protocol').Closed | null> }} Fetched
+ * @returns {Promise<{ agents: any[], fetched: (Fetched | { bot: any, error: unknown })[], extras: Promise<[any[], Map<string, string>]> }>}
+ */
+async function readOffice() {
+  const extras = Promise.all([
     // One read for every bot's mail; when it fails the bots show without it.
     orcaJson('orchestration', 'inbox', '--limit', String(MAIL_PAGE)).then(
       (result) => result.messages,
@@ -371,20 +388,47 @@ async function listBots() {
       () => new Map()
     )
   ])
+  const [{ bots }, { agents }, avatars] = await Promise.all([orcaJson('bot', 'list'), orcaJson('agent', 'list'), avatarFiles()])
   // One bot that cannot be read (gone, or living on a paired server) leaves the others shown.
+  const fetched = await Promise.all(bots.map((bot) => fetchBot(bot, avatars).catch((error) => ({ bot, error }))))
+  return { agents, fetched, extras }
+}
+
+/**
+ * The bots from `readOffice`. `quick` does not wait for anything more: a worker whose dispatch
+ * was never asked about is found by its title only, and mail, Runs and what each bot closed last
+ * stay empty. Otherwise it waits for all of that, and keeps what made each bot need its owner for
+ * `office.needs`.
+ * @param {Awaited<ReturnType<typeof readOffice>>} office
+ * @param {boolean} quick
+ * @returns {Promise<import('../src/protocol').Bot[]>}
+ */
+async function botsOf({ agents, fetched, extras }, quick) {
   const read = await Promise.all(
-    bots.map((bot) =>
-      readBot(bot, agents, avatars).catch((error) => ({ bot: unreadable(bot, error), chatIds: [], runIds: [] }))
+    fetched.map((one) =>
+      'error' in one
+        ? { bot: unreadable(one.bot, one.error), chatIds: [], runIds: [] }
+        : readBot(one, agents, quick).catch((error) => ({ bot: unreadable(one.bot, error), chatIds: [], runIds: [] }))
     )
   )
-  addMail(read, messages)
-  await addRuns(read, objectives)
-  needs = {
-    sessions: new Set(read.flatMap((one) => one.stuckIds ?? [])),
-    items: new Map(read.flatMap((one) => (one.needUids?.length ? [[one.bot.name, new Set(one.needUids)]] : [])))
+  if (!quick) {
+    const [messages, objectives] = await extras
+    addMail(read, messages)
+    await addRuns(read, objectives)
+    needs = {
+      sessions: new Set(read.flatMap((one) => one.stuckIds ?? [])),
+      items: new Map(read.flatMap((one) => (one.needUids?.length ? [[one.bot.name, new Set(one.needUids)]] : [])))
+    }
   }
   return read.map(({ bot }) => bot)
 }
+
+/**
+ * The rest of a read a panel asked for with `first`, by the panel that asked: `office.rest`
+ * answers with it.
+ * @type {Map<string, Promise<import('../src/protocol').Bot[]>>}
+ */
+const rests = new Map()
 
 /**
  * Whether anything that made a bot need its owner at the last read has stopped: a stopped worker
@@ -479,11 +523,10 @@ async function runOf(id, objective) {
 
 /**
  * @param {any} bot a row of `orca bot list`
- * @param {any[]} agents the rows of `orca agent list`
  * @param {Map<string, string>} avatars
- * @returns {Promise<Read>}
+ * @returns {Promise<Fetched>}
  */
-async function readBot(bot, agents, avatars) {
+async function fetchBot(bot, avatars) {
   const [{ chats }, { items }, avatar] = await Promise.all([
     orcaJson('bot', 'chats', '--bot', bot.name),
     // Open items only, newest change first.
@@ -494,15 +537,25 @@ async function readBot(bot, agents, avatars) {
       () => null
     )
   ])
+  return { bot, chats, items, avatar }
+}
+
+/**
+ * @param {Fetched} fetched
+ * @param {any[]} agents the rows of `orca agent list`
+ * @param {boolean} quick only what is known of each worker's dispatch, without asking
+ * @returns {Promise<Read>}
+ */
+async function readBot(fetched, agents, quick) {
+  const { bot, chats, items, avatar } = fetched
   // A chat's id is the Orca session id `orca agent list` gives its agent.
   const chatIds = new Set(chats.map((chat) => chat.id))
   const own = agents.filter((agent) => chatIds.has(agent.orcaSessionId))
   const home = chats.find((chat) => chat.home)
   const links = items.flatMap(workingLinks)
-  const workers = new Map(
-    await Promise.all(links.map(async (link) => [link.ref, await workerAgent(link, agents)]))
-  )
-  const runIds = [...new Set((await Promise.all(links.map(dispatchInfo))).flatMap(({ runId }) => runId ?? []))]
+  const infos = await Promise.all(links.map((link) => (quick ? knownDispatch(link) : dispatchInfo(link))))
+  const workers = new Map(links.map((link, i) => [link.ref, workerAgent(link, agents, infos[i])]))
+  const runIds = [...new Set(infos.flatMap(({ runId }) => runId ?? []))]
   const now = Date.now()
   const open = items.map((item) => itemOf(item, bot.id, workers, now))
   // A worker is its own agent, never one of the bot's chats, so the same work can only show
@@ -528,6 +581,10 @@ async function readBot(bot, agents, avatars) {
     (newest, chat) => (typeof chat.lastActivityAt === 'number' && chat.lastActivityAt > (newest?.lastActivityAt ?? 0) ? chat : newest),
     null
   )
+  // Only a bot that is done or idle shows what it closed, so only those pay for the extra read,
+  // once per read; a quick read starts it and leaves it to the rest. One that fails falls back to
+  // the last answer instead of hiding the bot.
+  const closed = needsYou || activity === 'working' ? null : (fetched.closed ??= lastClosed(bot.name).catch(() => null))
   const result = {
     id: bot.id,
     name: bot.name,
@@ -538,9 +595,7 @@ async function readBot(bot, agents, avatars) {
     needsSince: waits.length > 0 ? Math.min(...waits) : null,
     snoozed: asking.length - needing.length,
     lastActivityAt: latest?.lastActivityAt ?? null,
-    // Only a bot that is done or idle shows what it closed, so only those pay for the extra read;
-    // one that fails falls back to the last answer instead of hiding the bot.
-    lastClosed: needsYou || activity === 'working' ? null : await lastClosed(bot.name).catch(() => null),
+    lastClosed: closed && !quick ? await closed : null,
     lastSaid: gist(latest?.lastSaid, CHAT_TEXT_MAX),
     // Snoozed items go after the rest, so the row shows one that matters now.
     items: open.sort(
@@ -574,10 +629,25 @@ async function readBot(bot, agents, avatars) {
 
 /** @type {import('orca/worker').Activate} */
 export default function activate(orca) {
-  orca.panels.handle('office.bots', async () => ({ bots: await listBots() }))
+  orca.panels.handle('office.bots', async (input, { panel }) => {
+    const office = await readOffice()
+    if (!input?.first) {
+      return { bots: await botsOf(office, false) }
+    }
+    const rest = botsOf(office, false)
+    // A panel that closes before asking for the rest leaves no unhandled rejection behind.
+    rest.catch(() => {})
+    rests.set(panel.id, rest)
+    return { bots: await botsOf(office, true) }
+  })
+  orca.panels.handle('office.rest', async (input, { panel }) => {
+    const rest = rests.get(panel.id)
+    rests.delete(panel.id)
+    return { bots: await (rest ?? readOffice().then((office) => botsOf(office, false))) }
+  })
   orca.panels.handle('office.needs', async () => ({ changed: await needsChanged() }))
   orca.panels.handle('office.avatar', async ({ botId }) => {
-    const image = await readFile((await avatarFiles()).get(botId) ?? '')
+    const image = shrinkPng(await readFile((await avatarFiles()).get(botId) ?? ''))
     return { dataUrl: `data:image/png;base64,${image.toString('base64')}` }
   })
   orca.panels.handle('office.history', async ({ bot }) => ({ items: await history(bot) }))

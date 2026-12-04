@@ -118,9 +118,10 @@ class FakeElement {
 /**
  * Starts the panel and its worker on `state` (see test/bin/orca); once per test file. The clock starts at `now` and
  * moves only with `advance`; the panel's timers run as it passes their times. `stored` is what the
- * plugin's storage holds before the panel opens.
+ * plugin's storage holds before the panel opens. With `settled` false it returns as soon as the
+ * panel module has loaded, before its first read lands; `settle` then waits for it.
  */
-export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}) {
+export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pixel-office-'))
   const file = join(dir, 'state.json')
   writeFileSync(file, JSON.stringify(state))
@@ -163,10 +164,13 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
 
   const host = await mountWorker(worker)
   let inFlight = 0
+  /** The name of each request the panel made of its worker, in order. */
+  const requests = []
   const listeners = {}
   globalThis.orca = {
     plugin: {
       request(name, input) {
+        requests.push(name)
         inFlight++
         return host.request(name, input).finally(() => inFlight--)
       }
@@ -200,7 +204,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
           throw new Error(storage.refuse)
         }
         delete storage.values[key]
-      }
+      },
+      keys: async () => Object.keys(storage.values)
     }
   }
   /** The plugin's storage and each write to it; `refuse` makes writes fail with that message. */
@@ -226,7 +231,9 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
   // The panel starts when its module loads, so a test file opens one panel only: each file runs
   // in its own process.
   await import('../src/panel.ts')
-  await settle()
+  if (settled) {
+    await settle()
+  }
 
   const panel = {
     byId,
@@ -299,6 +306,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       }
       return seen
     },
+    requests,
+    settle,
     /** The `orca` commands run so far. */
     calls() {
       return readFileSync(`${file}.calls`, 'utf8').split('\n').filter(Boolean)
