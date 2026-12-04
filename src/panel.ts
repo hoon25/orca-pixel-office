@@ -64,6 +64,7 @@ const tasks = document.getElementById('tasks') as HTMLElement
 const updated = document.getElementById('updated') as HTMLElement
 const gear = document.getElementById('gear') as HTMLButtonElement
 const menu = document.getElementById('menu') as HTMLElement
+const empty = document.getElementById('empty') as HTMLElement
 
 let bots: Bot[] = []
 /** When the bots were last read, and whether the latest try failed. */
@@ -515,12 +516,27 @@ function renderCounts(): void {
   if (tally.idle > 0) {
     parts.push(`대기 ${tally.idle}`)
   }
-  if (tally.needs + tally.working + tally.done + tally.unread === 0) {
+  const hidden = hiddenBots().length
+  if (tally.needs + tally.working + tally.done + tally.unread === 0 && (bots.length > 0 || hidden === 0)) {
     parts.splice(0, parts.length, '모두 대기 중')
   }
   // A bot that could not be read is not counted as idle.
   if (tally.unread > 0) {
     parts.push(element('span', 'unread', `못 읽음 ${tally.unread}`))
+  }
+  // Hidden bots are counted apart, quietly; one needing its owner adds an outlined chip that does not blink.
+  if (hidden > 0) {
+    const shown = element('button', 'hidden-count', `숨김 ${hidden}`)
+    shown.title = '숨긴 봇 보기'
+    const needs = hiddenNeeds().length
+    if (needs > 0) {
+      shown.append(element('span', 'chip st-approval', `확인 필요 ${needs}`))
+    }
+    shown.addEventListener('click', () => {
+      openMenu(true)
+      showView('seats', 'back')
+    })
+    parts.push(shown)
   }
   counts.replaceChildren(...parts)
 }
@@ -551,6 +567,8 @@ function layout(): void {
   }
   office.style.width = `${width * scale}px`
   placePortraits()
+  // With every bot hidden the room stays, empty, and the line under it says how to bring them back.
+  empty.hidden = created.length === 0 || bots.length > 0
   labels.replaceChildren(...bots.flatMap(rowLabels))
   fitTitles()
   renderCounts()
@@ -681,11 +699,13 @@ async function refresh(): Promise<void> {
   }
   loading = true
   try {
-    bots = (await orca.plugin.request('office.bots')).bots
+    created = (await orca.plugin.request('office.bots')).bots
+    await seatsRead
+    placeBots()
     readAt = Date.now()
     failed = false
     noteNewNeeds()
-    note.textContent = bots.length === 0 ? '봇이 없습니다. Orca에서 봇을 만들면 여기에 자리가 생깁니다.' : ''
+    note.textContent = created.length === 0 ? '봇이 없습니다. Orca에서 봇을 만들면 여기에 자리가 생깁니다.' : saveError
   } catch (error) {
     failed = true
     note.textContent = `봇 상태를 읽지 못했습니다: ${explain(error)}`
@@ -697,6 +717,10 @@ async function refresh(): Promise<void> {
     showTip(pointer)
   }
   loadAvatars()
+  // An open bot list follows bots made, deleted or needing their owner since.
+  if (menuOpen && menuView === 'seats') {
+    renderMenu()
+  }
   if (stale) {
     stale = false
     void refresh()
@@ -953,38 +977,115 @@ void loadTheme()
 void loadCharacter()
 
 
-/** Draws the menu's rows, keeping the keyboard on the row it was on. */
+/** Which screen the menu shows: the settings, or the bot list its '봇 순서와 숨김' row opens. */
+let menuView: 'settings' | 'seats' = 'settings'
+
+/** Draws the menu's rows, keeping the keyboard on the button it was on, or the one beside it. */
 function renderMenu(): void {
-  const focused = menu.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null
-  menu.replaceChildren(
-    ...SETTINGS.map(({ key, title, choices }) => {
-      const section = element('div', 'section')
-      section.setAttribute('role', 'group')
-      section.setAttribute('aria-label', title)
-      section.append(element('p', 'section-title', title))
-      for (const [value, label] of choices) {
-        const option = element('button', 'option') as HTMLButtonElement
-        option.type = 'button'
-        option.dataset.key = key
-        option.dataset.value = value
-        option.setAttribute('role', 'menuitemradio')
-        option.setAttribute('aria-checked', String(chosen[key] === value))
-        if (key === 'theme') {
-          const { wall, skirting, floor } = THEMES[value as keyof typeof THEMES]
-          const swatch = element('span', 'swatch')
-          swatch.style.background = `linear-gradient(${wall} 45%, ${skirting} 45% 60%, ${floor[0]} 60%)`
-          option.append(swatch)
-        }
-        option.append(label)
-        option.addEventListener('click', () => void choose(key, value))
-        section.append(option)
+  const { focus, fallback } = menu.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : {}
+  menu.classList.toggle('seats', menuView === 'seats')
+  menu.replaceChildren(...(menuView === 'seats' ? seatRows() : settingRows()))
+  if (focus) {
+    focusMenu(focus, fallback, 'back')
+  }
+}
+
+function settingRows(): HTMLElement[] {
+  const sections = SETTINGS.map(({ key, title, choices }) => {
+    const section = element('div', 'section')
+    section.setAttribute('role', 'group')
+    section.setAttribute('aria-label', title)
+    section.append(element('p', 'section-title', title))
+    for (const [value, label] of choices) {
+      const option = element('button', 'option') as HTMLButtonElement
+      option.type = 'button'
+      option.dataset.focus = `${key}:${value}`
+      option.setAttribute('role', 'menuitemradio')
+      option.setAttribute('aria-checked', String(chosen[key] === value))
+      if (key === 'theme') {
+        const { wall, skirting, floor } = THEMES[value as keyof typeof THEMES]
+        const swatch = element('span', 'swatch')
+        swatch.style.background = `linear-gradient(${wall} 45%, ${skirting} 45% 60%, ${floor[0]} 60%)`
+        option.append(swatch)
       }
-      return section
+      option.append(label)
+      option.addEventListener('click', () => void choose(key, value))
+      section.append(option)
+    }
+    return section
+  })
+  const seats = element('div', 'section')
+  const open = menuButton('option', '봇 순서와 숨김', 'seats', () => showView('seats', 'back'))
+  open.setAttribute('role', 'menuitem')
+  open.append(element('span', 'go', '›'))
+  seats.append(open)
+  return [...sections, seats]
+}
+
+/**
+ * The '봇 순서와 숨김' screen: every bot in its seat with 보임/숨김 and ▲ ▼ (off at the ends); a
+ * hidden bot stays in its place, dimmed and unnumbered. Then '만든 순서로 되돌리기' (off while
+ * no order is set) and '모두 보이기' (off while none is hidden).
+ */
+function seatRows(): HTMLElement[] {
+  const back = menuButton('back', '‹ 봇 순서와 숨김', 'back', () => showView('settings', 'seats'))
+  back.setAttribute('aria-label', '설정으로 돌아가기')
+  const all = allSeated()
+  let seat = 0
+  const list = element('ol', 'seat-list')
+  list.setAttribute('aria-label', '봇 순서와 숨김')
+  list.append(
+    ...all.map((bot, index) => {
+      const hidden = seats.hidden.includes(bot.id)
+      const name = element('span', 'seat-name', bot.name)
+      name.title = bot.name
+      const label = element('span', 'seat-label')
+      label.append(name)
+      if (hidden && !bot.error && bot.needsYou) {
+        label.append(element('span', 'chip st-needs', '확인 필요'))
+      }
+      const toggle = menuButton('toggle', hidden ? '숨김' : '보임', `toggle:${bot.id}`, () => toggleHidden(bot.id))
+      toggle.setAttribute('aria-pressed', String(hidden))
+      toggle.setAttribute('aria-label', `${bot.name} ${hidden ? '다시 보이기' : '숨기기'}`)
+      const up = menuButton('move', '▲', `up:${bot.id}`, () => moveSeat(bot.id, -1))
+      up.dataset.fallback = `down:${bot.id}`
+      up.setAttribute('aria-label', `${bot.name} 위로`)
+      up.disabled = index === 0
+      const down = menuButton('move', '▼', `down:${bot.id}`, () => moveSeat(bot.id, 1))
+      down.dataset.fallback = `up:${bot.id}`
+      down.setAttribute('aria-label', `${bot.name} 아래로`)
+      down.disabled = index === all.length - 1
+      const moves = element('span', 'moves')
+      moves.append(up, down)
+      const row = element('li', hidden ? 'seat off' : 'seat')
+      row.append(element('span', 'seat-number', hidden ? '–' : String(++seat)), label, toggle, moves)
+      return row
     })
   )
-  if (focused?.key && focused.value) {
-    focusOption(focused.key, focused.value)
-  }
+  const buttons = element('div', 'seat-buttons')
+  const reset = menuButton('reset', '만든 순서로 되돌리기', 'reset', () => void saveSeats({ ...seats, order: null }))
+  reset.dataset.fallback = 'show-all'
+  reset.disabled = seats.order === null
+  const showAll = menuButton('reset', '모두 보이기', 'show-all', () => void saveSeats({ ...seats, hidden: [] }))
+  showAll.dataset.fallback = 'reset'
+  showAll.disabled = hiddenBots().length === 0
+  buttons.append(reset, showAll)
+  return [back, list, buttons, element('p', 'foot', '새 봇은 보이는 상태로 맨 아래 자리에 앉습니다.')]
+}
+
+/** A menu button; `focus` names it so a redraw can give the keyboard back to it. */
+function menuButton(className: string, text: string, focus: string, onClick: () => void): HTMLButtonElement {
+  const button = element('button', className, text) as HTMLButtonElement
+  button.type = 'button'
+  button.dataset.focus = focus
+  button.addEventListener('click', onClick)
+  return button
+}
+
+function showView(view: typeof menuView, focus: string): void {
+  menuView = view
+  renderMenu()
+  focusMenu(focus)
 }
 
 /** Saves a pick; if Orca refuses it, the check goes back and the note under the room says why. */
@@ -997,24 +1098,49 @@ async function choose(key: string, value: string): Promise<void> {
   renderMenu()
   try {
     await orca.settings.set(key, value)
+    saved()
   } catch (error) {
     if (chosen[key] === value) {
       chosen[key] = before
       renderMenu()
     }
-    note.textContent = `설정을 바꾸지 못했습니다: ${explain(error)}`
+    saved(true, error)
   }
 }
 
-function options(): HTMLButtonElement[] {
-  return [...menu.querySelectorAll('.option')] as HTMLButtonElement[]
+/**
+ * Why the last save from the menu failed, kept under the room until a later save goes through: the
+ * reads every 15 seconds put it back instead of clearing it.
+ */
+let saveError = ''
+/** Notes how a save from the menu went: `failed` with why, or not. */
+function saved(failed = false, error: unknown = null): void {
+  const shown = saveError
+  saveError = failed ? `설정을 바꾸지 못했습니다: ${explain(error)}` : ''
+  if (saveError) {
+    note.textContent = saveError
+  } else if (shown && note.textContent === shown) {
+    note.textContent = ''
+  }
 }
 
-function focusOption(key: string, value: string): void {
-  if (menuOpen) {
-    options()
-      .find((option) => option.dataset.key === key && option.dataset.value === value)
-      ?.focus()
+/** The menu's buttons that can be pressed now. */
+function menuButtons(): HTMLButtonElement[] {
+  return ([...menu.querySelectorAll('button')] as HTMLButtonElement[]).filter((button) => !button.disabled)
+}
+
+/** Puts the keyboard on the first of the named buttons the menu has and can press. */
+function focusMenu(...names: (string | undefined)[]): void {
+  if (!menuOpen) {
+    return
+  }
+  const buttons = menuButtons()
+  for (const name of names) {
+    const button = buttons.find((one) => one.dataset.focus === name)
+    if (button) {
+      button.focus()
+      return
+    }
   }
 }
 
@@ -1023,11 +1149,16 @@ function openMenu(open: boolean): void {
   menuOpen = open
   menu.hidden = !open
   gear.setAttribute('aria-expanded', String(open))
+  // It opens on the settings again.
+  if (!open && menuView !== 'settings') {
+    menuView = 'settings'
+    renderMenu()
+  }
 }
 
 gear.addEventListener('click', () => {
   openMenu(!menuOpen)
-  focusOption('theme', chosen.theme)
+  focusMenu(`theme:${chosen.theme}`)
 })
 // A press anywhere but the menu and the gear closes it; Esc too, giving the keyboard back to the gear.
 window.addEventListener('pointerdown', (event) => {
@@ -1045,7 +1176,7 @@ window.addEventListener('keydown', (event) => {
     gear.focus()
     return
   }
-  const rows = options()
+  const rows = menuButtons()
   const at = rows.indexOf(document.activeElement as HTMLButtonElement)
   const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[event.key]
   if (next !== undefined) {
@@ -1053,4 +1184,114 @@ window.addEventListener('keydown', (event) => {
     rows[(next + rows.length) % rows.length].focus()
   }
 })
+
+/**
+ * The order and hiding set in the menu's '봇 순서와 숨김', by bot id, in the plugin's storage (a
+ * manifest setting cannot hold a list). `order` is the seats top first, null while none is set:
+ * the bots then sit as `orca bot list` gives them, in the order they were made.
+ */
+type Seats = { order: string[] | null; hidden: string[] }
+const SEATS = 'seats'
+let seats: Seats = { order: null, hidden: [] }
+/** The bots as last read, in the order they were made; `bots` is the shown ones in their seats. */
+let created: Bot[] = []
+
+/** The bots the order names, in its order (deleted ones skipped), then the rest (new bots) as made. */
+function seated(list: Bot[], order: string[] | null): Bot[] {
+  if (!order) {
+    return list
+  }
+  const byId = new Map(list.map((bot) => [bot.id, bot]))
+  const placed = order.flatMap((id) => byId.get(id) ?? [])
+  return [...placed, ...list.filter((bot) => !placed.includes(bot))]
+}
+
+/** Every bot in its seat, hidden ones too, as the menu lists them. */
+function allSeated(): Bot[] {
+  return seated(created, seats.order)
+}
+
+function hiddenBots(): Bot[] {
+  return allSeated().filter((bot) => seats.hidden.includes(bot.id))
+}
+
+/** Hidden bots needing their owner, by the same rule as the summary's '확인 필요'. */
+function hiddenNeeds(): Bot[] {
+  return hiddenBots().filter((bot) => !bot.error && bot.needsYou)
+}
+
+const ids = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+
+async function loadSeats(): Promise<void> {
+  try {
+    const value = await orca.storage.get(SEATS)
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      seats = { order: Array.isArray(value.order) ? ids(value.order) : null, hidden: ids(value.hidden) }
+    }
+  } catch {
+    // Unread, every bot shows, in the order they were made.
+  }
+}
+/** The first read of the bots waits for this, so the room is never drawn in the wrong order. */
+const seatsRead = loadSeats()
+
+/** Moves a bot one seat up (-1) or down (1) among all the bots, hidden ones too. */
+function moveSeat(id: string, step: -1 | 1): void {
+  const order = allSeated().map((bot) => bot.id)
+  const from = order.indexOf(id)
+  const to = from + step
+  if (from === -1 || to < 0 || to >= order.length) {
+    return
+  }
+  ;[order[from], order[to]] = [order[to], order[from]]
+  void saveSeats({ ...seats, order })
+}
+
+function toggleHidden(id: string): void {
+  const hidden = seats.hidden.includes(id) ? seats.hidden.filter((one) => one !== id) : [...seats.hidden, id]
+  void saveSeats({ ...seats, hidden })
+}
+
+/**
+ * Applies `next` and saves it, leaving out bots deleted since; if saving fails, the bots go back
+ * and the note under the room says why.
+ */
+async function saveSeats(next: Seats): Promise<void> {
+  const known = new Set(created.map((bot) => bot.id))
+  const kept = { order: next.order?.filter((id) => known.has(id)) ?? null, hidden: next.hidden.filter((id) => known.has(id)) }
+  const before = seats
+  seats = kept
+  applySeats()
+  try {
+    await orca.storage.set(SEATS, kept)
+    saved()
+  } catch (error) {
+    if (seats === kept) {
+      seats = before
+      applySeats()
+    }
+    saved(true, error)
+  }
+}
+
+/** The shown bots in their seats; a hidden bot does not blink. */
+function placeBots(): void {
+  bots = allSeated().filter((bot) => !seats.hidden.includes(bot.id))
+  for (const id of seats.hidden) {
+    flashUntil.delete(id)
+  }
+}
+
+function applySeats(): void {
+  placeBots()
+  layout()
+  renderMenu()
+}
+
+const showAll = element('button', 'show-all', '모두 보이기') as HTMLButtonElement
+showAll.type = 'button'
+showAll.addEventListener('click', () => void saveSeats({ ...seats, hidden: [] }))
+empty.append(element('span', '', "봇을 모두 숨겼습니다. 톱니의 '봇 순서와 숨김'에서 봇마다 다시 보이게 할 수 있습니다."), showAll)
+
 renderMenu()
