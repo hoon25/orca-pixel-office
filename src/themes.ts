@@ -1,19 +1,39 @@
-// The room's looks, one entry per theme: wall, floor, what hangs on the wall, and the sprite colors
-// a theme repaints. The people, bubbles and labels look the same in every theme.
+// The room's looks, one entry per theme: wall, floor, what hangs on the wall, the sprite colors a
+// theme repaints, and the colors of the panel's cards and status chips. The people and bubbles look
+// the same in every theme.
 // To add a theme: add an entry here and its key and label to `contributes.settings` in orca-plugin.json.
+//
+// Every theme follows the same rules:
+// - The floor stays quiet: its two colors are within 1.08:1 relative luminance of each other, and
+//   any pattern on it is 1-pixel dots or seams.
+// - What hangs on the wall belongs to that place; no office prop recolored.
+// - Cards and chips come from the theme, and every text in them is 4.5:1 or more against its background.
 import { drawSprite, PLANT, rect, type Palette } from './sprites'
+
+/** A status chip: its background and its text. */
+export type Chip = { bg: string; fg: string }
 
 export type Theme = {
   /** The wall, the trim line above the skirting, and the skirting. */
   wall: string
   trim: string
   skirting: string
-  /** The floor's two tile colors, laid as a checkerboard. */
+  /** The floor's two tile colors, laid as a 16-pixel checkerboard. */
   floor: readonly [string, string]
+  /** Paints the floor's pattern over the tiles, from `top` to `bottom` (sprite pixels). */
+  paintFloor(ctx: CanvasRenderingContext2D, width: number, top: number, bottom: number): void
   /** Sprite colors the theme repaints: the desk (T t F f), the plant (G g P p), and K, which must stand out on the floor. */
   colors: Palette
   /** Paints what hangs on the wall (the wall is 24 sprite pixels tall) over the plain wall, given the room's width. */
   decorate(ctx: CanvasRenderingContext2D, width: number, colors: Palette): void
+  /** The boxes over the room (a bot's card, its name tag) and the tooltip: background, border, text, quieter text. */
+  card: { bg: string; border: string; fg: string; muted: string }
+  /**
+   * Status chips, in the summary line, the list under the room and the tooltip. `approval` (a
+   * worker stopped at a prompt) takes the `needs` colors with a dashed ring; `done` also marks
+   * work that is waiting or planned.
+   */
+  chips: { needs: Chip; working: Chip; done: Chip }
 }
 
 /** The plant stands in the middle of the wall, on the skirting. */
@@ -29,12 +49,31 @@ function board(ctx: CanvasRenderingContext2D, width: number, frame: string, surf
   ;[12, 18, 9].forEach((length, i) => rect(ctx, notes[i], x + 4, 7 + i * 3, length, 1))
 }
 
+/** A 1-pixel seam along the top and left edge of every 16-pixel floor tile. */
+function seams(color: string): Theme['paintFloor'] {
+  return (ctx, width, top, bottom) => {
+    for (let y = top; y < bottom; y += 16) {
+      rect(ctx, color, 0, y, width, 1)
+    }
+    for (let x = 0; x < width; x += 16) {
+      rect(ctx, color, x, top, 1, bottom - top)
+    }
+  }
+}
+
+/** Where to hang two things 7 wide: midway between the window and the plant, and the plant and the right prop. */
+function gaps(width: number): number[] {
+  const mid = Math.floor(width / 2)
+  return [Math.floor((34 + mid - 5) / 2) - 3, Math.floor((mid + 5 + width - 42) / 2) - 3]
+}
+
 export const THEMES = {
   office: {
     wall: '#ece5d8',
     trim: '#ddd4c3',
     skirting: '#8b7b6b',
-    floor: ['#9fb2c6', '#95a8bd'],
+    floor: ['#a3b5c8', '#9eb0c3'],
+    paintFloor: seams('#93a6ba'),
     colors: {},
     decorate(ctx, width, colors) {
       // A window: frame, sky, a cloud, the cross bars.
@@ -46,13 +85,20 @@ export const THEMES = {
       rect(ctx, '#ffffff', 10, 9, 18, 1)
       board(ctx, width, '#6b7a8f', '#ffffff', ['#4f7cff', '#e5484d', '#2fa36b'])
       plant(ctx, width, colors)
+    },
+    card: { bg: '#ffffff', border: '#c9d3de', fg: '#2b2b3a', muted: '#4b5059' },
+    chips: {
+      needs: { bg: '#c62828', fg: '#ffffff' },
+      working: { bg: '#2f7d5a', fg: '#ffffff' },
+      done: { bg: '#4b5059', fg: '#ffffff' }
     }
   },
   night: {
     wall: '#2e3550',
     trim: '#262c44',
     skirting: '#171b2c',
-    floor: ['#3c4661', '#36405a'],
+    floor: ['#3a445e', '#37415b'],
+    paintFloor: seams('#323b53'),
     colors: {
       T: '#7a5638',
       t: '#906848',
@@ -83,50 +129,95 @@ export const THEMES = {
       // The whiteboard in the dark.
       board(ctx, width, '#4a5570', '#aab2c2', ['#4a6fd8', '#c2453f', '#2f8a5c'])
       plant(ctx, width, colors)
+    },
+    card: { bg: '#1f2538', border: '#46506b', fg: '#e6e9f2', muted: '#aab2c6' },
+    chips: {
+      needs: { bg: '#ff7b72', fg: '#1a1f2e' },
+      working: { bg: '#5fd3a0', fg: '#102019' },
+      done: { bg: '#aab2c6', fg: '#1a1f2e' }
     }
   },
   cafe: {
-    wall: '#b8664a',
-    trim: '#5e3a28',
-    skirting: '#4a2e20',
-    floor: ['#c8ab80', '#b48a5e'],
-    colors: {
-      T: '#6b4a33',
-      t: '#82603f',
-      F: '#4f3524',
-      f: '#3b271a',
-      P: '#f0ece4',
-      p: '#cfc8bb'
-    },
-    decorate(ctx, width, colors) {
-      // Bricks, three pixels tall, every other row shifted half a brick.
-      const mortar = '#d8b7a0'
-      for (let y = 0; y < 19; y += 4) {
-        rect(ctx, mortar, 0, y + 3, width, 1)
-        for (let x = (y / 4) % 2 === 0 ? 0 : 4; x < width; x += 8) {
-          rect(ctx, mortar, x, y, 1, 3)
+    wall: '#f5f2eb',
+    trim: '#dcd5c6',
+    skirting: '#6f8f7e',
+    floor: ['#dcd3c3', '#dcd3c3'],
+    paintFloor(ctx, width, top, bottom) {
+      // Terrazzo: one-pixel chips on a pale floor, laid the same way every time.
+      const chips = ['#b9ad97', '#e3a083', '#8fb0a0', '#c9bda8']
+      for (let y = top; y < bottom; y += 4) {
+        for (let x = (y / 4) % 2 === 0 ? 1 : 3; x < width; x += 7) {
+          const n = (x * 31 + y * 17) % 11
+          if (n < 3) {
+            rect(ctx, chips[(x + y) % chips.length], x, y + (n % 2), 1, 1)
+          }
         }
       }
-      // A window under a striped awning.
-      rect(ctx, '#5e3a28', 8, 5, 22, 13)
-      rect(ctx, '#a8d8ea', 10, 7, 18, 9)
-      rect(ctx, '#5e3a28', 18, 7, 2, 9)
-      for (let x = 6; x < 32; x += 2) {
-        const red = (x / 2) % 2 === 1
-        rect(ctx, red ? '#d9534f' : '#f7efe2', x, 1, 2, 4)
-        rect(ctx, red ? '#d9534f' : '#f7efe2', x, 5, 1, 1)
+    },
+    colors: {
+      T: '#dcbf93',
+      t: '#ead4ae',
+      F: '#c29f72',
+      f: '#a8865a',
+      P: '#f5f2eb',
+      p: '#cfc6b3'
+    },
+    decorate(ctx, width, colors) {
+      // White subway tile.
+      for (let y = 0; y < 19; y += 4) {
+        rect(ctx, '#e6e0d4', 0, y + 3, width, 1)
+        for (let x = (y / 4) % 2 === 0 ? 0 : 5; x < width; x += 10) {
+          rect(ctx, '#e6e0d4', x, y, 1, 3)
+        }
       }
-      // The menu on a chalkboard, with a cup drawn in chalk.
-      board(ctx, width, '#8b5a3c', '#2f3d35', ['#ece8dc', '#ece8dc', '#f2c94c'])
-      const cup = width - 15
-      rect(ctx, '#ece8dc', cup, 10, 5, 1)
-      rect(ctx, '#ece8dc', cup, 11, 1, 3)
-      rect(ctx, '#ece8dc', cup + 4, 11, 1, 3)
-      rect(ctx, '#ece8dc', cup + 1, 14, 3, 1)
-      rect(ctx, '#ece8dc', cup + 5, 11, 1, 2)
-      rect(ctx, '#ece8dc', cup + 1, 8, 1, 1)
-      rect(ctx, '#ece8dc', cup + 3, 7, 1, 1)
+      // A tall steel window with a tree outside.
+      rect(ctx, '#33403a', 6, 2, 26, 17)
+      rect(ctx, '#d4ece6', 7, 3, 24, 15)
+      rect(ctx, '#9ccbb5', 9, 9, 8, 7)
+      rect(ctx, '#7fb69c', 11, 7, 5, 4)
+      rect(ctx, '#7fb69c', 19, 11, 9, 7)
+      rect(ctx, '#33403a', 18, 3, 1, 15)
+      rect(ctx, '#33403a', 7, 10, 24, 1)
+      // Two planters hanging from the ceiling, leaves trailing.
+      for (const x of gaps(width)) {
+        rect(ctx, '#c9bda8', x + 2, 0, 1, 5)
+        rect(ctx, '#f5f2eb', x, 5, 5, 3)
+        rect(ctx, '#33403a', x - 1, 5, 7, 1)
+        rect(ctx, '#2fa36b', x - 1, 4, 2, 1)
+        rect(ctx, '#2fa36b', x + 4, 4, 2, 1)
+        rect(ctx, '#22805a', x - 1, 8, 1, 4)
+        rect(ctx, '#2fa36b', x + 5, 8, 1, 3)
+        rect(ctx, '#2fa36b', x + 1, 8, 1, 6)
+        rect(ctx, '#22805a', x + 3, 8, 1, 2)
+      }
+      // A letter board menu: grooved felt, words of white letters, the price in yellow.
+      const x = width - 40
+      rect(ctx, '#33403a', x, 2, 32, 16)
+      rect(ctx, '#2a302d', x + 1, 3, 30, 14)
+      for (let y = 4; y < 17; y += 2) {
+        rect(ctx, '#313834', x + 1, y, 30, 1)
+      }
+      for (const [row, words, color] of [
+        [6, [4, 3], '#f5f2eb'],
+        [9, [3, 4], '#f5f2eb'],
+        [13, [2, 2], '#e8b04a']
+      ] as const) {
+        let left = x + 4
+        for (const letters of words) {
+          // A letter is 2 wide, a space between letters, two between words.
+          for (let i = 0; i < letters; i++, left += 3) {
+            rect(ctx, color, left, row, 2, 1)
+          }
+          left += 2
+        }
+      }
       plant(ctx, width, colors)
+    },
+    card: { bg: '#fffdf8', border: '#d9d0bf', fg: '#2f3a35', muted: '#55605a' },
+    chips: {
+      needs: { bg: '#c0492f', fg: '#ffffff' },
+      working: { bg: '#4f7f66', fg: '#ffffff' },
+      done: { bg: '#5f6a63', fg: '#ffffff' }
     }
   }
 } satisfies Record<string, Theme>

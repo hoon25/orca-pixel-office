@@ -16,12 +16,13 @@ import {
   scaleFor,
   shownWorkers,
   WORK_X,
+  WORKER_ALERT_RISE,
   workerCount,
   workerList,
   WORKER_STEP,
   WORKER_Y
 } from './scene'
-import { themeFor } from './themes'
+import { themeFor, type Theme } from './themes'
 
 const ACTIVITY_LABEL: Record<Activity, string> = { working: '작업 중', done: '완료', idle: '대기 중' }
 const STATUS_LABEL: Record<Item['status'], string> = {
@@ -137,30 +138,24 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     return labels
   }
 
-  // Under the workers, so a stopped one shows without hovering.
-  const stuck = workerList(bot).filter((worker) => worker.waiting).length
-  if (stuck > 0) {
-    const waiting = box('tag work-lines', WORK_X, y + LABEL_Y, width - WORK_X - 2)
-    waiting.append(element('div', 'approval', `승인 대기${stuck > 1 ? ` ${stuck}` : ''}`))
-    labels.push(waiting)
-  }
-
   const workers = workerCount(bot)
   const drawn = shownWorkers(bot, width)
   if (workers > drawn) {
-    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + 31, width - WORK_X - drawn * WORKER_STEP)
+    const more = box('tag', WORK_X + drawn * WORKER_STEP, y + WORKER_Y + 4, width - WORK_X - drawn * WORKER_STEP)
     more.append(element('div', 'more', `+${workers - drawn}`))
     labels.push(more)
   }
 
   const [item] = bot.items
   const [chat] = bot.chats
-  if (!item && !chat) {
+  const stuck = workerList(bot).filter((worker) => worker.waiting).length
+  if (!item && !chat && stuck === 0) {
     return labels
   }
-  const work = box('work-lines', WORK_X, y + 2, width - WORK_X - 2)
-  work.dataset.row = String(index)
-  labels.push(work)
+  // Everything on the right in one card, the workers standing on the floor under it.
+  const card = box('card', WORK_X, y + 2, width - WORK_X - 2)
+  card.dataset.row = String(index)
+  labels.push(card)
   // Each line is cut to fit (the item's title at two lines); the list below and the tooltip have all of it.
   if (chat) {
     // The title can be vague or stale, so the line shows the request; the tooltip has the title.
@@ -170,36 +165,44 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     if (text) {
       line.append(element('span', 'title', text))
     }
-    work.append(line)
+    card.append(line)
   }
-  if (!item) {
-    return labels
+  if (item) {
+    const title = element('div', `work ${item.status}`)
+    title.append(element('span', 'title two-lines', item.title))
+    card.append(title)
+    // Like the handovers below, from every open item, not only the one shown.
+    const prs = [...new Map(bot.items.flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()]
+    if (prs.length > 0) {
+      const text = prs.map((pr) => `#${pr.ref.split('#').pop()}${pr.state ? ` ${pr.state.toLowerCase()}` : ''}`)
+      const line = element('div', 'pr')
+      line.append(element('span', 'title', `PR ${text.join(' · ')}`))
+      card.append(line)
+    }
   }
-  const title = element('div', `work ${item.status}`)
-  title.append(element('span', 'title two-lines', item.title))
-  work.append(title)
-  // Like the handovers below, from every open item, not only the one shown.
-  const prs = [...new Map(bot.items.flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()]
-  if (prs.length > 0) {
-    const text = prs.map((pr) => `#${pr.ref.split('#').pop()}${pr.state ? ` ${pr.state.toLowerCase()}` : ''}`)
-    const line = element('div', 'pr')
-    line.append(element('span', 'title', `PR ${text.join(' · ')}`))
-    work.append(line)
-  }
-  // Counts the items the row does not show too, so a handover shows without hovering.
+  // Counts the items the row does not show too, so a handover shows without hovering; and a
+  // worker stopped at a prompt shows without hovering.
   const givers = bot.items.flatMap((open) => open.from ?? [])
+  const chips = element('div', 'chips')
   if (givers.length > 0) {
-    work.append(element('div', 'from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
+    chips.append(element('span', 'chip from', `${[...new Set(givers)].join('·')}에게서 ${givers.length}건`))
+  }
+  if (stuck > 0) {
+    chips.append(element('span', 'chip st-approval', `승인 대기${stuck > 1 ? ` ${stuck}` : ''}`))
+  }
+  if (chips.childElementCount > 0) {
+    card.append(chips)
   }
   return labels
 }
 
 /** One line of the list: a status chip, then the title, cut to one line, whole on hover. */
 function taskLine(className: string, state: string, text: string, full: string, tail = ''): HTMLElement {
-  const line = element('li', `task ${className}`)
+  const [indent, chip] = className.startsWith('handed ') ? ['handed', className.slice(7)] : ['', className]
+  const line = element('li', `task ${indent}`)
   const title = element('span', 'title', text)
   title.title = full
-  line.append(element('span', 'state', state), title)
+  line.append(element('span', `chip state ${chip}`, state), title)
   if (tail) {
     line.append(element('span', 'tail', tail))
   }
@@ -209,11 +212,11 @@ function taskLine(className: string, state: string, text: string, full: string, 
 /** An item, then the workers it was handed to: waiting at a prompt, or working. */
 function itemLines(item: Item): HTMLElement[] {
   const [state, label] =
-    item.status === 'needs_you' ? ['needs', '❗ 질문 대기'] : item.status === 'in_progress' ? ['working', '작업 중'] : ['', '대기']
+    item.status === 'needs_you' ? ['st-needs', '질문 대기'] : item.status === 'in_progress' ? ['st-working', '작업 중'] : ['st-done', '대기']
   return [
     taskLine(state, label, item.title, item.title, item.from ? `${item.from}에게서` : ''),
     ...item.workers.map((worker) =>
-      taskLine(worker.waiting ? 'handed needs' : 'handed working', worker.waiting ? '❗ 승인 대기' : '작업 중', worker.title, `워커: ${worker.title}`)
+      taskLine(worker.waiting ? 'handed st-approval' : 'handed st-working', worker.waiting ? '❗ 승인 대기' : '작업 중', worker.title, `워커: ${worker.title}`)
     )
   ]
 }
@@ -238,7 +241,7 @@ function renderTasks(): void {
         ...now.flatMap(itemLines),
         ...bot.chats.map((chat) => {
           const text = chat.asked || chat.title || '제목 없음'
-          return taskLine('working', '💬 작업 중', text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text)
+          return taskLine('st-working', '💬 작업 중', text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text)
         }),
         ...later.flatMap(itemLines)
       ]
@@ -262,16 +265,18 @@ function renderCounts(): void {
   }
   const parts: (string | HTMLElement)[] = []
   if (tally.needs > 0) {
-    parts.push(element('span', 'needs', `❗ 확인 필요 ${tally.needs}`))
+    parts.push(element('span', 'chip needs st-needs', `확인 필요 ${tally.needs}`))
   }
-  for (const [count, text] of [
-    [tally.working, '작업 중'],
-    [tally.done, '완료'],
-    [tally.idle, '대기']
+  for (const [count, text, chip] of [
+    [tally.working, '작업 중', 'st-working'],
+    [tally.done, '완료', 'st-done']
   ] as const) {
     if (count > 0) {
-      parts.push(`${text} ${count}`)
+      parts.push(element('span', `chip ${chip}`, `${text} ${count}`))
     }
+  }
+  if (tally.idle > 0) {
+    parts.push(`대기 ${tally.idle}`)
   }
   if (tally.needs + tally.working + tally.done + tally.unread === 0) {
     parts.splice(0, parts.length, '모두 대기 중')
@@ -280,7 +285,7 @@ function renderCounts(): void {
   if (tally.unread > 0) {
     parts.push(element('span', 'unread', `못 읽음 ${tally.unread}`))
   }
-  counts.replaceChildren(...parts.flatMap((part, i) => (i === 0 ? [part] : [' · ', part])))
+  counts.replaceChildren(...parts)
 }
 
 /** Runs every animation step: the age of the last read, and the needs-you count's blink. */
@@ -319,9 +324,11 @@ function fitTitles(): void {
     if (bot.error || workerCount(bot) === 0) {
       return
     }
-    const top = (cellOrigin(index).y + WORKER_Y) * scale
-    for (const title of labels.querySelectorAll<HTMLElement>(`.work-lines[data-row="${index}"] .two-lines`)) {
-      const box = title.closest('.work-lines') as HTMLElement
+    // A stopped worker's ❗ stands above its head.
+    const rise = workerList(bot).some((worker) => worker.waiting) ? WORKER_ALERT_RISE : 0
+    const top = (cellOrigin(index).y + WORKER_Y - rise) * scale
+    for (const title of labels.querySelectorAll<HTMLElement>(`.card[data-row="${index}"] .two-lines`)) {
+      const box = title.closest('.card') as HTMLElement
       if (box.offsetTop + box.offsetHeight > top) {
         title.classList.remove('two-lines')
       }
@@ -364,6 +371,11 @@ function loadAvatars(): void {
       () => {}
     )
   }
+}
+
+/** The chip the tooltip shows a bot's status in; none for idle or unreadable. */
+function statusChip(bot: Bot): string {
+  return bot.error ? '' : bot.needsYou ? 'st-needs' : bot.activity === 'working' ? 'st-working' : bot.activity === 'done' ? 'st-done' : ''
 }
 
 /** A bot waiting on its owner can be working meanwhile; the tooltip then says both. */
@@ -463,8 +475,12 @@ function showTip(event: MouseEvent): void {
   if (!bot) {
     return
   }
-  const active = bot.lastActivityAt === null ? '' : ` · 마지막 활동 ${ago(bot.lastActivityAt)}`
-  tip.replaceChildren(element('b', '', `${bot.name} · ${statusText(bot)}${active}`), ...leadLines(bot))
+  const head = element('div', 'head')
+  head.append(element('b', '', bot.name), element('span', `chip ${statusChip(bot)}`, statusText(bot)))
+  if (bot.lastActivityAt !== null) {
+    head.append(element('span', 'active', `마지막 활동 ${ago(bot.lastActivityAt)}`))
+  }
+  tip.replaceChildren(head, ...leadLines(bot))
   if (bot.error) {
     tip.append(element('div', 'detail', `이유: ${bot.error}`))
   }
@@ -526,8 +542,27 @@ void refresh()
 /** Picking another theme in Settings repaints the room right away. */
 async function loadTheme(): Promise<void> {
   theme = themeFor(await orca.settings.get('theme'))
+  paintChrome(theme)
   draw()
 }
+
+/** The cards, chips and tooltip take the theme's colors; the panel's own background stays Orca's. */
+function paintChrome({ card, chips }: Theme): void {
+  const style = document.documentElement.style
+  for (const [name, value] of [
+    ['card-bg', card.bg],
+    ['card-border', card.border],
+    ['card-fg', card.fg],
+    ['card-muted', card.muted],
+    ...Object.entries(chips).flatMap(([status, chip]) => [
+      [`${status}-bg`, chip.bg],
+      [`${status}-fg`, chip.fg]
+    ])
+  ]) {
+    style.setProperty(`--${name}`, value)
+  }
+}
+paintChrome(theme)
 orca.settings.onDidChange(({ key }) => {
   if (key === 'theme') {
     void loadTheme()

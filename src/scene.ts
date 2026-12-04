@@ -36,8 +36,10 @@ export const ROW = 52
 export const LABEL_Y = 41
 /** Where the right part of a row starts: the panel's work lines on top, the workers standing below. */
 export const WORK_X = CELL + 2
-/** How far below a row's top the workers stand. */
-export const WORKER_Y = 27
+/** How far below a row's top the workers stand: at the bottom of the row, under the panel's card. */
+export const WORKER_Y = 38
+/** How far above the workers the ❗ over a stopped one starts, at the top of its hop. */
+export const WORKER_ALERT_RISE = 10
 /** Workers stand this far apart; as many as fit beside a desk, up to ten. */
 export const WORKER_STEP = 9
 const MAX_WORKERS = 10
@@ -92,6 +94,7 @@ function drawRoom(ctx: CanvasRenderingContext2D, width: number, height: number, 
       rect(ctx, theme.floor[((x + y - WALL) / TILE) % 2], x, y, TILE, TILE)
     }
   }
+  theme.paintFloor(ctx, width, WALL, height)
   theme.decorate(ctx, width, colors)
 }
 
@@ -172,7 +175,7 @@ function drawBot(
       const left = WORK_X + i * WORKER_STEP
       if (worker.waiting) {
         drawSprite(ctx, WORKER[0], left, y + WORKER_Y, palette)
-        drawSprite(ctx, WORKER_ALERT, left, y + 18 - (Math.floor(tick / 3) % 2), palette)
+        drawSprite(ctx, WORKER_ALERT, left, y + WORKER_Y - WORKER_ALERT_RISE + 1 - (Math.floor(tick / 3) % 2), palette)
       } else {
         drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], left, y + WORKER_Y, palette)
       }

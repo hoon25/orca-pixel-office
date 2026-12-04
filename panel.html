@@ -23,9 +23,11 @@
         padding: 4px 8px;
         line-height: 1.4;
       }
-      #counts .needs {
-        font-weight: 600;
-        color: #e5484d;
+      #counts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 6px;
       }
       /* Blinks for a while after a bot starts needing its owner. */
       #counts .needs.dim {
@@ -52,23 +54,24 @@
         image-rendering: pixelated;
         border-radius: 4px;
       }
-      /* Boxes over a bot's row: the name tag under the desk, the work lines on the right. */
+      /* Boxes over a bot's row in the theme's card colors: the name tag under the desk, the card on the right. */
       .label {
         position: absolute;
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 1px;
-        color: #2b2b3a;
+        color: var(--card-fg);
         pointer-events: none;
       }
-      .label > * {
+      .label.tag > * {
         box-sizing: border-box;
         max-width: calc(100% - 4px);
         padding: 0 5px;
+        border: 1px solid var(--card-border);
         border-radius: 3px;
         white-space: nowrap;
-        background: rgba(255, 255, 255, 0.9);
+        background: var(--card-bg);
       }
       .name {
         display: flex;
@@ -78,21 +81,28 @@
         font-weight: 600;
         line-height: 1.35;
       }
-      .label.work-lines {
-        align-items: flex-start;
+      /* Everything a bot is doing, in one opaque card right of its desk. */
+      .label.card {
+        box-sizing: border-box;
+        align-items: stretch;
+        padding: 4px 6px;
+        border: 1px solid var(--card-border);
+        border-radius: 3px;
+        white-space: nowrap;
+        background: var(--card-bg);
       }
-      .label.work-lines > * {
-        max-width: 100%;
+      .card > * {
+        min-width: 0;
       }
       /* How long the bot has waited on its owner; two hours or more stands out. */
       .since {
         font-size: 0.84em;
         font-weight: 400;
-        color: #4b5059;
+        color: var(--card-muted);
       }
       .since.long {
         font-weight: 600;
-        color: #c62828;
+        color: var(--needs-bg);
       }
       .label.tag:has(.more) {
         align-items: flex-start;
@@ -105,8 +115,7 @@
       }
       /* A bot whose chats and items could not be read: its name, greyed. */
       .label.unreadable > * {
-        color: #4b5059;
-        background: rgba(255, 255, 255, 0.7);
+        color: var(--card-muted);
       }
       .unread {
         font-size: 0.84em;
@@ -115,23 +124,15 @@
       #counts .unread {
         color: var(--orca-muted-foreground, #999);
       }
-      /* Under the workers: one is stopped at a permission prompt. */
-      .label > .approval {
-        font-size: 0.84em;
-        font-weight: 600;
-        line-height: 1.3;
-        color: #ffffff;
-        background: #c62828;
-      }
       .more {
         font-size: 0.84em;
         line-height: 1.3;
-      }
-      .pr {
-        line-height: 1.3;
+        color: var(--card-muted);
       }
       .pr {
         display: flex;
+        line-height: 1.3;
+        color: var(--card-muted);
       }
       .avatar {
         width: 1.2em;
@@ -143,23 +144,25 @@
       .work {
         display: flex;
         align-items: center;
-        gap: 3px;
+        gap: 4px;
         line-height: 1.3;
       }
       /* A dot in the item's status color: needs you, in progress, or waiting and planned. */
       .work::before {
         flex: none;
+        align-self: flex-start;
+        margin-top: 0.38em;
         width: 0.55em;
         height: 0.55em;
         border-radius: 50%;
-        background: #8b8f98;
+        background: var(--done-bg);
         content: '';
       }
       .work.needs_you::before {
-        background: #e5484d;
+        background: var(--needs-bg);
       }
       .work.in_progress::before {
-        background: #2fa36b;
+        background: var(--working-bg);
       }
       .title {
         overflow: hidden;
@@ -173,25 +176,70 @@
         white-space: normal;
         overflow-wrap: anywhere;
       }
-      .label > .from {
-        line-height: 1.3;
-        color: #ffffff;
-        background: #3358d4;
+      /* Small chips in the card: who handed the bot work, and a worker stopped at a prompt. */
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+        margin-top: 2px;
       }
+      /* A status chip in the theme's colors; the summary line, the list and the tooltip use the same. */
+      .chip {
+        flex: none;
+        padding: 0 5px;
+        border-radius: 3px;
+        font-size: 0.84em;
+        font-weight: 600;
+        line-height: 1.45;
+        white-space: nowrap;
+      }
+      .chip.from {
+        box-shadow: inset 0 0 0 1px var(--card-border);
+        color: var(--card-fg);
+      }
+      .st-needs {
+        color: var(--needs-fg);
+        background: var(--needs-bg);
+      }
+      /* Stopped at a prompt: the needs-you color as text and ring, on the card's background. */
+      .st-approval {
+        box-shadow: inset 0 0 0 1px var(--needs-bg);
+        color: var(--needs-bg);
+        background: var(--card-bg);
+      }
+      .st-working {
+        color: var(--working-fg);
+        background: var(--working-bg);
+      }
+      .st-done {
+        color: var(--done-fg);
+        background: var(--done-bg);
+      }
+      /* The tooltip in the theme's card colors. */
       #tip {
         position: absolute;
         left: 4px;
         right: 4px;
         padding: 6px 8px;
-        border: 1px solid var(--orca-border, #555);
+        border: 1px solid var(--card-border);
         border-radius: 6px;
         line-height: 1.4;
-        color: var(--orca-popover-foreground, var(--orca-foreground, #ddd));
-        background: var(--orca-popover, var(--orca-background, #222));
+        color: var(--card-fg);
+        background: var(--card-bg);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
         pointer-events: none;
       }
-      #tip b {
-        display: block;
+      #tip .head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 6px;
+      }
+      #tip .head .chip:empty {
+        display: none;
+      }
+      #tip .active {
+        color: var(--card-muted);
       }
       #tip .item,
       #tip .lead {
@@ -204,7 +252,7 @@
         gap: 4px;
       }
       #tip .lead.needs {
-        color: #e5484d;
+        color: var(--needs-bg);
       }
       #tip .tail {
         flex: none;
@@ -221,7 +269,7 @@
       }
       #tip .detail,
       #tip .hint {
-        color: var(--orca-muted-foreground, #999);
+        color: var(--card-muted);
       }
       #tip .detail {
         padding-left: 8px;
@@ -267,7 +315,7 @@
       }
       .task {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 6px;
         line-height: 1.6;
       }
@@ -280,26 +328,10 @@
         color: var(--orca-muted-foreground, #999);
         content: '↳';
       }
-      /* A chip in the line's status color, white text on it: legible on any background. */
+      /* The status chip, in the theme's colors. */
       .task .state {
-        flex: none;
         min-width: 4.6em;
-        padding: 0 4px;
-        border-radius: 3px;
-        line-height: 1.4;
         text-align: center;
-        color: #ffffff;
-        background: #5c6370;
-      }
-      /* White, so the red ❗ shows on it. */
-      .task.needs .state {
-        box-shadow: inset 0 0 0 1px #c62828;
-        font-weight: 600;
-        color: #b71c1c;
-        background: #ffffff;
-      }
-      .task.working .state {
-        background: #1f7a4f;
       }
       .task .title {
         min-width: 0;
