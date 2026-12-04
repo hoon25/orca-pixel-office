@@ -1,0 +1,182 @@
+import { BUBBLE_ALERT, BUBBLE_DONE, DESK, drawSprite, HAND, HEAD, HEAD_ASLEEP, HEAD_HAPPY, LAPTOP, MUG, OUTFITS, rect, ROOM, TORSO, WORKER, WORKER_ALERT, Z_BIG, Z_SMALL } from './sprites';
+/**
+ * One bot per row, top to bottom: its desk on the left, its workers and work on the right.
+ * The room is as wide as the panel, at least this; what it gains goes to the work.
+ */
+const MIN_WIDTH = 96;
+/** How wide the desk's part of a row is. */
+export const CELL = 48;
+/** How tall a row is: the desk, then floor for the panel's name tag. */
+export const ROW = 52;
+/** Where the name tag starts in a row, just under the desk. */
+export const LABEL_Y = 41;
+/** Where the right part of a row starts: the panel's work lines on top, the workers standing below. */
+export const WORK_X = CELL + 2;
+/** How far below a row's top the workers stand: at the bottom of the row, under the panel's card. */
+export const WORKER_Y = 38;
+/** How far above the workers the ❗ over a stopped one starts, at the top of its hop. */
+export const WORKER_ALERT_RISE = 10;
+/** Workers stand this far apart; as many as fit beside a desk, up to ten. */
+export const WORKER_STEP = 9;
+const MAX_WORKERS = 10;
+const WALL = 24;
+const TILE = 16;
+/** The floor of a row that just started needing its owner, every other blink. */
+const FLASH = '#f4a3a6';
+/** A bot's profile image put behind the desk in place of the pixel person, a square this wide. */
+const PORTRAIT = 16;
+/** Screen pixels per sprite pixel for a panel this wide (screen pixels). */
+export function scaleFor(panelWidth) {
+    return panelWidth < 288 ? 2 : panelWidth < 960 ? 3 : 4;
+}
+/** How wide the room is (sprite pixels) for a panel this wide at `scale`. */
+export function roomWidth(panelWidth, scale) {
+    return Math.max(MIN_WIDTH, Math.floor(panelWidth / scale));
+}
+function workerSlots(width) {
+    return Math.min(MAX_WORKERS, Math.floor((width - WORK_X - 2) / WORKER_STEP));
+}
+export function roomHeight(botCount) {
+    return WALL + Math.max(1, botCount) * ROW;
+}
+/** The top-left corner of bot number `index`'s row. */
+export function cellOrigin(index) {
+    return { x: 0, y: WALL + index * ROW };
+}
+/** Which bot's row holds the pixel (x, y), or -1. */
+export function botAt(botCount, width, x, y) {
+    if (x < 0 || x >= width || y < WALL) {
+        return -1;
+    }
+    const index = Math.floor((y - WALL) / ROW);
+    return index < botCount ? index : -1;
+}
+/** Whether a blink is lit at animation step `tick`: about half a second on, half off. */
+export function blinkOn(tick) {
+    return Math.floor(tick / 3) % 2 === 0;
+}
+function drawRoom(ctx, width, height, theme, colors) {
+    rect(ctx, theme.wall, 0, 0, width, WALL);
+    rect(ctx, theme.trim, 0, WALL - 5, width, 2);
+    rect(ctx, theme.skirting, 0, WALL - 3, width, 3);
+    for (let y = WALL; y < height; y += TILE) {
+        for (let x = 0; x < width; x += TILE) {
+            rect(ctx, theme.floor[((x + y - WALL) / TILE) % 2], x, y, TILE, TILE);
+        }
+    }
+    theme.paintFloor(ctx, width, WALL, height);
+    theme.decorate(ctx, width, colors);
+}
+function drawBot(ctx, bot, index, width, tick, flashing, colors, portrait) {
+    const { x, y } = cellOrigin(index);
+    if (flashing && blinkOn(tick)) {
+        rect(ctx, FLASH, 0, y, width, ROW);
+    }
+    if (bot.error) {
+        // Nothing about the bot could be read: an empty desk.
+        drawSprite(ctx, DESK, x + 8, y + 25, colors);
+        drawSprite(ctx, MUG, x + 10, y + 23, colors);
+        drawSprite(ctx, LAPTOP, x + 20, y + 21, colors);
+        return;
+    }
+    const palette = { ...colors, ...OUTFITS[index % OUTFITS.length] };
+    const asleep = bot.activity === 'idle' && !bot.needsYou;
+    // A dozing head hangs low and nods slowly.
+    const headY = y + 10 + (asleep ? 1 + (Math.floor(tick / 6) % 2) : 0);
+    const done = bot.activity === 'done' && !bot.needsYou;
+    if (portrait) {
+        drawPortrait(ctx, portrait, x + 16, y + 9);
+    }
+    else {
+        drawSprite(ctx, TORSO, x + 16, y + 19, palette);
+        const head = asleep ? HEAD_ASLEEP : done ? HEAD_HAPPY : HEAD;
+        drawSprite(ctx, head, x + 18, headY, palette);
+    }
+    drawSprite(ctx, DESK, x + 8, y + 25, palette);
+    drawSprite(ctx, MUG, x + 10, y + 23, palette);
+    drawSprite(ctx, LAPTOP, x + 20, y + 21, palette);
+    // Typing: the hands take turns lifting off the desk with a spark, and the lid's light blinks.
+    const typing = bot.activity === 'working';
+    const lifted = typing ? tick % 2 : -1;
+    if (!portrait) {
+        drawSprite(ctx, HAND, x + 17, y + 23 - (lifted === 0 ? 1 : 0), palette);
+        drawSprite(ctx, HAND, x + 29, y + 23 - (lifted === 1 ? 1 : 0), palette);
+    }
+    if (typing) {
+        const sparkX = lifted === 0 ? x + 14 : x + 32;
+        rect(ctx, ROOM.W, sparkX, y + 19, 2, 1);
+        rect(ctx, ROOM.W, sparkX + (lifted === 0 ? -1 : 1), y + 21, 2, 1);
+    }
+    if (asleep || (typing && tick % 4 >= 2)) {
+        rect(ctx, ROOM.d, x + 23, y + 22, 2, 2);
+    }
+    if (bot.needsYou && flashing) {
+        // Just started needing its owner: the bubble shakes side to side and hops every step.
+        drawSprite(ctx, BUBBLE_ALERT, x + 30 + [0, 2, 0, -2][tick % 4], y + (tick % 2), palette);
+    }
+    else if (bot.needsYou) {
+        drawSprite(ctx, BUBBLE_ALERT, x + 30, y + (Math.floor(tick / 3) % 2), palette);
+    }
+    else if (done) {
+        drawSprite(ctx, BUBBLE_DONE, x + 30, y, palette);
+    }
+    else if (asleep) {
+        // Zzz drifts up one letter at a time.
+        const letters = Math.floor(tick / 4) % 4;
+        if (letters >= 1) {
+            drawSprite(ctx, Z_SMALL, x + 31, y + 12, palette);
+        }
+        if (letters >= 2) {
+            drawSprite(ctx, Z_SMALL, x + 36, y + 7, palette);
+        }
+        if (letters >= 3) {
+            drawSprite(ctx, Z_BIG, x + 41, y + 1, palette);
+        }
+    }
+    // Workers the bot handed work to stand in a line right of its desk for as long as they work.
+    // When more work than fit, the last place goes to the panel's "+N". One stopped at a permission
+    // prompt stands still under a ❗ and comes first, so it is never behind "+N".
+    workerList(bot)
+        .slice(0, shownWorkers(bot, width))
+        .forEach((worker, i) => {
+        const left = WORK_X + i * WORKER_STEP;
+        if (worker.waiting) {
+            drawSprite(ctx, WORKER[0], left, y + WORKER_Y, palette);
+            drawSprite(ctx, WORKER_ALERT, left, y + WORKER_Y - WORKER_ALERT_RISE + 1 - (Math.floor(tick / 3) % 2), palette);
+        }
+        else {
+            drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], left, y + WORKER_Y, palette);
+        }
+    });
+}
+/** The middle square of `image`, shrunk to PORTRAIT sprite pixels at (x, y); the panel's scaling makes it pixel art. */
+function drawPortrait(ctx, image, x, y) {
+    const { width, height } = image;
+    const side = Math.min(width, height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, x, y, PORTRAIT, PORTRAIT);
+}
+/** The bot's workers across its items, the ones waiting on a person first. */
+export function workerList(bot) {
+    const workers = bot.items.flatMap((item) => item.workers);
+    return [...workers.filter((worker) => worker.waiting), ...workers.filter((worker) => !worker.waiting)];
+}
+export function workerCount(bot) {
+    return bot.items.reduce((count, item) => count + item.workers.length, 0);
+}
+/** How many of the bot's workers are drawn in a room `width` wide; the rest are counted by the panel. */
+export function shownWorkers(bot, width) {
+    const workers = workerCount(bot);
+    const slots = workerSlots(width);
+    return workers > slots ? slots - 1 : workers;
+}
+/**
+ * Paints the whole room, `width` wide, in `theme` for animation step `tick`; a step is about a
+ * sixth of a second. The rows of the bots in `flashing` blink. A bot `portrait` gives an image
+ * for sits behind its desk as that image instead of the pixel person.
+ */
+export function drawOffice(ctx, bots, width, tick, flashing, theme, portrait) {
+    const colors = { ...ROOM, ...theme.colors };
+    drawRoom(ctx, width, roomHeight(bots.length), theme, colors);
+    bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id), colors, portrait(bot)));
+}

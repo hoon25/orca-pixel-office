@@ -71,6 +71,8 @@ let width = 96
 let tick = 0
 /** The room's looks, from the `theme` setting. */
 let theme = themeFor(null)
+/** From the `character` setting: whether bots sit behind their desks as their profile images. */
+let showImages = false
 /**
  * Each bot's '지난 일', by bot id: what was read and when, or why it could not be. Read only when
  * it opens; kept while the panel is open, never stored.
@@ -562,7 +564,13 @@ function fitTitles(): void {
 
 function draw(): void {
   renderClock()
-  drawOffice(ctx, bots, width, tick, new Set(flashUntil.keys()), theme)
+  drawOffice(ctx, bots, width, tick, new Set(flashUntil.keys()), theme, portrait)
+}
+
+/** A bot's profile image once it has loaded, when bots show as images; otherwise the pixel person. */
+function portrait(bot: Bot): HTMLImageElement | null {
+  const image = showImages ? avatars.get(avatarKey(bot)) : undefined
+  return image?.complete && image.naturalWidth > 0 ? image : null
 }
 
 /**
@@ -849,9 +857,17 @@ function paintChrome({ card, chips }: Theme): void {
   }
 }
 paintChrome(theme)
+/** Picking pixel people or bot images in Settings repaints the room right away. */
+async function loadCharacter(): Promise<void> {
+  showImages = (await orca.settings.get('character')) === 'image'
+  draw()
+}
 orca.settings.onDidChange(({ key }) => {
   if (key === 'theme') {
     void loadTheme()
+  } else if (key === 'character') {
+    void loadCharacter()
   }
 })
 void loadTheme()
+void loadCharacter()

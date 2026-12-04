@@ -48,6 +48,9 @@ const TILE = 16
 /** The floor of a row that just started needing its owner, every other blink. */
 const FLASH = '#f4a3a6'
 
+/** A bot's profile image put behind the desk in place of the pixel person, a square this wide. */
+const PORTRAIT = 16
+
 /** Screen pixels per sprite pixel for a panel this wide (screen pixels). */
 export function scaleFor(panelWidth: number): number {
   return panelWidth < 288 ? 2 : panelWidth < 960 ? 3 : 4
@@ -105,7 +108,8 @@ function drawBot(
   width: number,
   tick: number,
   flashing: boolean,
-  colors: Palette
+  colors: Palette,
+  portrait: HTMLImageElement | null
 ): void {
   const { x, y } = cellOrigin(index)
   if (flashing && blinkOn(tick)) {
@@ -123,10 +127,14 @@ function drawBot(
   // A dozing head hangs low and nods slowly.
   const headY = y + 10 + (asleep ? 1 + (Math.floor(tick / 6) % 2) : 0)
 
-  drawSprite(ctx, TORSO, x + 16, y + 19, palette)
   const done = bot.activity === 'done' && !bot.needsYou
-  const head = asleep ? HEAD_ASLEEP : done ? HEAD_HAPPY : HEAD
-  drawSprite(ctx, head, x + 18, headY, palette)
+  if (portrait) {
+    drawPortrait(ctx, portrait, x + 16, y + 9)
+  } else {
+    drawSprite(ctx, TORSO, x + 16, y + 19, palette)
+    const head = asleep ? HEAD_ASLEEP : done ? HEAD_HAPPY : HEAD
+    drawSprite(ctx, head, x + 18, headY, palette)
+  }
 
   drawSprite(ctx, DESK, x + 8, y + 25, palette)
   drawSprite(ctx, MUG, x + 10, y + 23, palette)
@@ -134,8 +142,10 @@ function drawBot(
   // Typing: the hands take turns lifting off the desk with a spark, and the lid's light blinks.
   const typing = bot.activity === 'working'
   const lifted = typing ? tick % 2 : -1
-  drawSprite(ctx, HAND, x + 17, y + 23 - (lifted === 0 ? 1 : 0), palette)
-  drawSprite(ctx, HAND, x + 29, y + 23 - (lifted === 1 ? 1 : 0), palette)
+  if (!portrait) {
+    drawSprite(ctx, HAND, x + 17, y + 23 - (lifted === 0 ? 1 : 0), palette)
+    drawSprite(ctx, HAND, x + 29, y + 23 - (lifted === 1 ? 1 : 0), palette)
+  }
   if (typing) {
     const sparkX = lifted === 0 ? x + 14 : x + 32
     rect(ctx, ROOM.W, sparkX, y + 19, 2, 1)
@@ -182,6 +192,15 @@ function drawBot(
     })
 }
 
+/** The middle square of `image`, shrunk to PORTRAIT sprite pixels at (x, y); the panel's scaling makes it pixel art. */
+function drawPortrait(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number): void {
+  // The image's own size: `width` is its size on screen, where the name tag shows it small.
+  const { naturalWidth: width, naturalHeight: height } = image
+  const side = Math.min(width, height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, x, y, PORTRAIT, PORTRAIT)
+}
+
 /** The bot's workers across its items, the ones waiting on a person first. */
 export function workerList(bot: Bot): Item['workers'] {
   const workers = bot.items.flatMap((item) => item.workers)
@@ -201,7 +220,8 @@ export function shownWorkers(bot: Bot, width: number): number {
 
 /**
  * Paints the whole room, `width` wide, in `theme` for animation step `tick`; a step is about a
- * sixth of a second. The rows of the bots in `flashing` blink.
+ * sixth of a second. The rows of the bots in `flashing` blink. A bot that `portrait` gives an
+ * image for sits behind its desk as that image instead of the pixel person.
  */
 export function drawOffice(
   ctx: CanvasRenderingContext2D,
@@ -209,9 +229,10 @@ export function drawOffice(
   width: number,
   tick: number,
   flashing: ReadonlySet<string>,
-  theme: Theme
+  theme: Theme,
+  portrait: (bot: Bot) => HTMLImageElement | null
 ): void {
   const colors = { ...ROOM, ...theme.colors }
   drawRoom(ctx, width, roomHeight(bots.length), theme, colors)
-  bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id), colors))
+  bots.forEach((bot, index) => drawBot(ctx, bot, index, width, tick, flashing.has(bot.id), colors, portrait(bot)))
 }
