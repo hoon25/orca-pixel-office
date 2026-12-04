@@ -33,6 +33,11 @@ const STATUS_LABEL: Record<Item['status'], string> = {
 }
 /** Items and the ✓ timeout change without an agent event, so the panel also asks on a timer. */
 const REFRESH_MS = 15_000
+/**
+ * While a bot needs its owner, how often the panel asks whether that is still so: an answered
+ * item sends no agent event, so without this its red would stay until the next 15-second read.
+ */
+const NEEDS_CHECK_MS = 3_000
 const TICK_MS = 160
 /** How long a row blinks after its bot starts needing its owner. */
 const FLASH_MS = 10_000
@@ -560,11 +565,16 @@ function draw(): void {
   drawOffice(ctx, bots, width, tick, new Set(flashUntil.keys()), theme)
 }
 
-/** Rows whose bot started needing its owner since the last read blink; the first read blinks none. */
+/**
+ * Rows whose bot started needing its owner since the last read blink; the first read blinks none.
+ * A row stops blinking as soon as its bot no longer needs its owner.
+ */
 function noteNewNeeds(): void {
   const now = Date.now()
   for (const bot of bots) {
-    if (bot.needsYou && neededBefore?.get(bot.id) === false) {
+    if (!bot.needsYou) {
+      flashUntil.delete(bot.id)
+    } else if (neededBefore?.get(bot.id) === false) {
       flashUntil.set(bot.id, now + FLASH_MS)
     }
   }
@@ -629,11 +639,32 @@ async function refresh(): Promise<void> {
   }
   loading = false
   layout()
+  // An open tooltip shows what was just read, not what was there when the pointer last moved.
+  if (pointer) {
+    showTip(pointer)
+  }
   loadAvatars()
   if (stale) {
     stale = false
     void refresh()
   }
+}
+
+let checking = false
+/** While a bot needs its owner, reads everything again once what made it red has stopped. */
+async function checkNeeds(): Promise<void> {
+  if (loading || checking || !bots.some((bot) => bot.needsYou)) {
+    return
+  }
+  checking = true
+  try {
+    if ((await orca.plugin.request('office.needs')).changed) {
+      void refresh()
+    }
+  } catch {
+    // The 15-second read still comes.
+  }
+  checking = false
 }
 
 /** A tooltip line whose text stops at two lines; `tail` (a count, a time) stays whole after it. */
@@ -691,6 +722,9 @@ function askLines(ask: NonNullable<Item['ask']>): HTMLElement[] {
   ]
 }
 
+/** Where the pointer last was over the room; null once it left. */
+let pointer: MouseEvent | null = null
+
 function botUnder(event: MouseEvent): number {
   return botAt(bots.length, width, event.offsetX / scale, event.offsetY / scale)
 }
@@ -700,6 +734,7 @@ function botUnder(event: MouseEvent): number {
  * then every open item in full under its desk.
  */
 function showTip(event: MouseEvent): void {
+  pointer = event
   const index = botUnder(event)
   const bot = bots[index]
   tip.hidden = !bot
@@ -765,6 +800,7 @@ function showTip(event: MouseEvent): void {
 }
 canvas.addEventListener('pointermove', showTip)
 canvas.addEventListener('pointerleave', () => {
+  pointer = null
   tip.hidden = true
 })
 // The plugin API cannot pick a chat tab, so a click opens the workspace the bot's Home chat is in.
@@ -783,6 +819,7 @@ setInterval(() => {
   draw()
 }, TICK_MS)
 setInterval(() => void refresh(), REFRESH_MS)
+setInterval(() => void checkNeeds(), NEEDS_CHECK_MS)
 setInterval(rereadHistories, HISTORY_CHECK_MS)
 window.addEventListener('resize', layout)
 orca.on('agent.status.changed', () => void refresh())
