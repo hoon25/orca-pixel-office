@@ -12,7 +12,8 @@ window.DEMO = (lang, scene) => {
       chatT: 'Weekly release table', chatA: 'Put this week\'s releases in a table', chatS: 'Collecting the 12 merged pull requests…',
       closed: 'Notification toggle did not save', closedNote: 'Fixed and merged; the toggle now saves on blur.',
       mail: 'Can you review the coupon fix?', said: 'All quiet. Ask me anything.',
-      hist: [['Notification toggle did not save', 'Fixed and merged; the toggle now saves on blur.'], ['Add dark mode to the invoice PDF', 'Shipped in 2.4.0.'], ['Flaky login test', 'Fixed by the retry change.'], ['Export orders as CSV', 'Merged after review.']]
+      hist: [['Notification toggle did not save', 'Fixed and merged; the toggle now saves on blur.'], ['Add dark mode to the invoice PDF', 'Shipped in 2.4.0.'], ['Flaky login test', 'Fixed by the retry change.'], ['Export orders as CSV', 'Merged after review.']],
+      hist2: [['Gift card balance shows the old amount', 'Fixed; the balance refreshes after each order.'], ['Shorten the password reset email', 'Merged after copy review.'], ['Move search to the new index', 'Dropped; the index work moved to next month.'], ['Show delivery dates in the cart', 'Shipped in 2.3.2.']]
     },
     ko: {
       names: ['알파', '베타', '감마', '델타', '오토'],
@@ -24,7 +25,8 @@ window.DEMO = (lang, scene) => {
       chatT: '주간 배포 표', chatA: '이번 주 배포 내역을 표로 정리해 줘', chatS: '머지된 PR 12개를 모으는 중…',
       closed: '알림 설정 토글이 저장되지 않는 문제', closedNote: '고쳐서 머지했습니다. 이제 포커스를 잃을 때 저장됩니다.',
       mail: '쿠폰 수정 검토해 줄 수 있어?', said: '조용합니다. 무엇이든 물어보세요.',
-      hist: [['알림 설정 토글이 저장되지 않는 문제', '고쳐서 머지했습니다.'], ['청구서 PDF에 다크 모드 추가', '2.4.0에 배포했습니다.'], ['불안정한 로그인 테스트', '재시도 변경으로 해결됨.'], ['주문 내역 CSV 내보내기', '검토 뒤 머지했습니다.']]
+      hist: [['알림 설정 토글이 저장되지 않는 문제', '고쳐서 머지했습니다.'], ['청구서 PDF에 다크 모드 추가', '2.4.0에 배포했습니다.'], ['불안정한 로그인 테스트', '재시도 변경으로 해결됨.'], ['주문 내역 CSV 내보내기', '검토 뒤 머지했습니다.']],
+      hist2: [['기프트 카드 잔액이 예전 금액으로 보이는 문제', '고쳤습니다. 주문마다 잔액을 새로 읽습니다.'], ['비밀번호 재설정 메일 줄이기', '문구 검토 뒤 머지했습니다.'], ['검색을 새 색인으로 옮기기', '색인 작업이 다음 달로 밀려 취소.'], ['장바구니에 배송일 보이기', '2.3.2에 배포했습니다.']]
     }
   }[lang]
   const base = (i, over) => ({
@@ -56,7 +58,11 @@ window.DEMO = (lang, scene) => {
   if (scene === 'calm') {
     return { bots: bots.map((b, i) => base(i, i === 1 ? { activity: 'done', lastClosed: bots[3].lastClosed } : { lastSaid: T.said })), history }
   }
-  if (scene === 'two') return { bots: [bots[0], bots[3]], history }
+  // Scene 'two' shows both bots' last seven days side by side, so the first bot gets its own.
+  if (scene === 'two') {
+    history[bots[0].name] = T.hist2.map(([title, note], i) => ({ title, status: i === 2 ? 'canceled' : 'done', closedAt: now - [50 * min, 9 * hour, 31 * hour, 70 * hour][i], note, report: null, prs: i === 2 ? [] : [{ ref: `acme/shop#${27 - i * 4}`, number: 27 - i * 4, state: 'merged', url: null }] }))
+    return { bots: [bots[0], bots[3]], history }
+  }
   if (scene === 'four') return { bots: [bots[0], bots[1], bots[3], bots[4]], history }
   return { bots, history }
 }
