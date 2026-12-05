@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. Every bot gets a desk, and the room shows what each one is doing right now.
 
-![Two Pixel Office panels: pixel people at their desks on the left, the bots' own profile images on the right, each with status bubbles and current work.](assets/cover.png)
+![Pixel Office in action: bots typing at their desks, one starts needing you and its row blinks, another finishes with a check mark.](assets/demo.gif)
 
 - **Status at a glance.** Typing means working, a red ❗ bubble means the bot needs you, ✓ means it just finished, Zzz means idle.
 - **Workers on the floor.** Each worker a bot dispatched stands beside its desk in a hard hat. One stopped at a permission prompt or a question gets its own ❗.
@@ -12,6 +12,8 @@ A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. Every bot ge
 - **A list under the room.** Every bot's open work, plus what it closed in the last seven days.
 - **Four themes.** Office, night office, cafe and workshop. Show pixel people or your bots' own profile images.
 - **Your seating plan.** Reorder bots or hide the ones you do not want to see.
+
+Demo videos and updates: Instagram [@pixeloffice.bots](https://www.instagram.com/pixeloffice.bots/)
 
 The panel speaks Korean when Orca's interface is in Korean, and English otherwise. It reads the language when it opens, so after changing Orca's language, close and reopen the panel. Every picture here was taken with made-up bots and made-up work.
 
