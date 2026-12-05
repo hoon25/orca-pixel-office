@@ -3,8 +3,51 @@
   "execution": "trusted-worker",
   "id": "pixel-office",
   "name": "Pixel Office",
-  "version": "0.1.0",
-  "description": "A 2D pixel-art office that shows each Orca bot's live status: working, needs you, done or idle.",
+  "version": "1.0.0",
+  "description": "A pixel-art office in your sidebar: every Orca bot gets a desk, and you see at a glance who is working, who is done and who needs you.",
+  "author": {
+    "name": "ChangHoon Choi",
+    "url": "https://github.com/hoon25"
+  },
+  "repository": "https://github.com/hoon25/orca-pixel-office",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Two Pixel Office panels: pixel people at their desks on the left, the bots' own profile images on the right, each with status bubbles and current work."
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshots/01.png",
+      "alt": "Three Pixel Office panels side by side in the office, cafe and night themes, each with four bots at desks.",
+      "caption": "Office, cafe and night."
+    },
+    {
+      "path": "assets/screenshots/02.png",
+      "alt": "A tooltip over a bot that needs its owner, with the question it asks and the quick replies, next to a panel in the workshop theme.",
+      "caption": "Hover a bot to read what it is asking."
+    },
+    {
+      "path": "assets/screenshots/03.png",
+      "alt": "The gear menu with theme and character choices, and the list for ordering and hiding bots.",
+      "caption": "Pick a theme, reorder or hide bots."
+    },
+    {
+      "path": "assets/screenshots/04.png",
+      "alt": "The work list under the room, with one bot's recently closed items opened.",
+      "caption": "Open work and the last seven days, per bot."
+    },
+    {
+      "path": "assets/screenshots/05.png",
+      "alt": "Four panels, one per theme: office, night office, cafe and workshop.",
+      "caption": "Office, night, cafe, workshop."
+    },
+    {
+      "path": "assets/screenshots/06.png",
+      "alt": "Two panels where each bot's own profile image sits behind its desk instead of a pixel person.",
+      "caption": "Seat your bots' own profile images at the desks."
+    }
+  ],
   "engines": {
     "orca": ">=1.4.248"
   },

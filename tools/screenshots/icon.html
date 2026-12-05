@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8" /><style>html,body{margin:0;background:#101116}canvas{display:block;image-rendering:pixelated}</style></head><body>
+<canvas id="c"></canvas>
+<script type="module">
+import { drawSprite, rect, ROOM, OUTFITS, HEAD, HEAD_HAPPY, TORSO, HAND, LAPTOP, DESK, MUG, BUBBLE_ALERT, BUBBLE_DONE, PLANT } from './src/sprites.js'
+const q = new URLSearchParams(location.search)
+const v = q.get('v') || 'A'
+const SKIN = {
+  office: { wall: '#ece4d6', trim: '#8c7b6b', floor: '#9fb1c9', line: '#93a5be' },
+  night: { wall: '#2c3558', trim: '#1b2140', floor: '#39446c', line: '#333d63' },
+  cafe: { wall: '#f4f1ea', trim: '#7fa58d', floor: '#dccfba', line: '#d3c5ae' }
+}
+const c = document.getElementById('c'), ctx = c.getContext('2d')
+function scene(grid, scale, skin, bubble, outfit, big) {
+  c.width = c.height = grid * scale; ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.imageSmoothingEnabled = false
+  const s = SKIN[skin], pal = { ...ROOM, ...OUTFITS[outfit] }
+  rect(ctx, s.floor, 0, 0, grid, grid)
+  if (big) {
+    // Close-up: head, shoulders, laptop and the desk edge.
+    rect(ctx, s.wall, 0, 0, grid, 7); rect(ctx, s.trim, 0, 7, grid, 1)
+    const x = Math.floor((grid - 16) / 2)
+    drawSprite(ctx, TORSO, x, 14, pal); drawSprite(ctx, bubble === 'done' ? HEAD_HAPPY : HEAD, x + 2, 5, pal)
+    rect(ctx, pal.t, 0, 20, grid, 1); rect(ctx, pal.T, 0, 21, grid, 3)
+    drawSprite(ctx, LAPTOP, x + 4, 16, pal)
+    return
+  }
+  rect(ctx, s.wall, 0, 0, grid, 12); rect(ctx, s.trim, 0, 12, grid, 1)
+  for (let i = 11; i < grid; i += 11) { rect(ctx, s.line, 0, i + 12, grid, 1); rect(ctx, s.line, i - 1, 13, 1, grid) }
+  const dx = Math.floor((grid - 32) / 2), dy = grid - 16
+  drawSprite(ctx, TORSO, dx + 8, dy - 5, pal)
+  drawSprite(ctx, bubble === 'done' ? HEAD_HAPPY : HEAD, dx + 10, dy - 14, pal)
+  drawSprite(ctx, DESK, dx, dy, pal)
+  drawSprite(ctx, LAPTOP, dx + 12, dy - 4, pal)
+  drawSprite(ctx, HAND, dx + 9, dy - 1, pal); drawSprite(ctx, HAND, dx + 21, dy - 1, pal)
+  drawSprite(ctx, MUG, dx + 2, dy - 2, pal)
+  if (bubble) drawSprite(ctx, bubble === 'done' ? BUBBLE_DONE : BUBBLE_ALERT, dx + 21, dy - 26 + 1, pal)
+}
+const V = {
+  A: () => scene(44, 16, 'office', 'alert', 0),
+  B: () => scene(44, 16, 'office', 'done', 2),
+  C: () => scene(44, 16, 'night', 'alert', 1),
+  D: () => scene(24, 24, 'office', null, 0, true),
+  E: () => scene(44, 16, 'cafe', 'done', 3)
+}
+V[v]()
+document.title = c.width
+</script></body></html>

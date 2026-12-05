@@ -1,0 +1,89 @@
+[
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=office:400:four,cafe:400:four,night:400:four",
+  "width": 1280,
+  "height": 800,
+  "out": "out/01.png",
+  "wait": 3000,
+  "acts": []
+ },
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=office:610:four,workshop:610:four",
+  "width": 1280,
+  "height": 800,
+  "out": "out/02.png",
+  "wait": 3000,
+  "acts": [
+   {
+    "moveTo": "at(0,70,170)",
+    "wait": 800
+   }
+  ]
+ },
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=office:610:four,cafe:610:four",
+  "width": 1280,
+  "height": 800,
+  "out": "out/03.png",
+  "wait": 3000,
+  "acts": [
+   {
+    "eval": "(()=>{const d=document.querySelectorAll('iframe')[0].contentDocument;const e=d.querySelectorAll(\"#gear\")[0];e.click();return e.textContent})()",
+    "wait": 500,
+    "log": true
+   },
+   {
+    "eval": "(()=>{const d=document.querySelectorAll('iframe')[1].contentDocument;const e=d.querySelectorAll(\"#gear\")[0];e.click();return e.textContent})()",
+    "wait": 500,
+    "log": true
+   },
+   {
+    "eval": "(()=>{const d=document.querySelectorAll('iframe')[1].contentDocument;const e=d.querySelectorAll(\"#menu .go\")[0];e.click();return e.textContent})()",
+    "wait": 500,
+    "log": true
+   }
+  ]
+ },
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=night:610:two,cafe:610:two",
+  "width": 1280,
+  "height": 800,
+  "out": "out/04.png",
+  "wait": 3000,
+  "acts": [
+   {
+    "eval": "(()=>{const d=document.querySelectorAll('iframe')[0].contentDocument;const e=d.querySelectorAll(\".history-fold\")[0];e.click();return e.textContent})()",
+    "wait": 500,
+    "log": true
+   },
+   {
+    "eval": "document.querySelectorAll('iframe')[1].contentDocument.querySelectorAll('.history-fold')[1].click()",
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=office:295:four,night:295:four,cafe:295:four,workshop:295:four",
+  "width": 1280,
+  "height": 800,
+  "out": "out/05.png",
+  "wait": 3000,
+  "acts": []
+ },
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=office:610:four:image,cafe:610:four:image",
+  "width": 1280,
+  "height": 800,
+  "out": "out/06.png",
+  "wait": 3000,
+  "acts": []
+ },
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=office:380:main,cafe:380:main:image&h=900&title=Your%20Orca%20bots,%20at%20their%20desks.",
+  "width": 1280,
+  "height": 800,
+  "out": "out/cover2x.png",
+  "wait": 3000,
+  "acts": []
+ }
+]

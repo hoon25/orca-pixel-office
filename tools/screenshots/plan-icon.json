@@ -1,0 +1,42 @@
+[
+ {
+  "url": "http://127.0.0.1:8765/icon.html?v=A",
+  "width": 704,
+  "height": 704,
+  "scale": 1,
+  "out": "out/icon-A.png",
+  "wait": 700
+ },
+ {
+  "url": "http://127.0.0.1:8765/icon.html?v=B",
+  "width": 704,
+  "height": 704,
+  "scale": 1,
+  "out": "out/icon-B.png",
+  "wait": 700
+ },
+ {
+  "url": "http://127.0.0.1:8765/icon.html?v=C",
+  "width": 704,
+  "height": 704,
+  "scale": 1,
+  "out": "out/icon-C.png",
+  "wait": 700
+ },
+ {
+  "url": "http://127.0.0.1:8765/icon.html?v=D",
+  "width": 576,
+  "height": 576,
+  "scale": 1,
+  "out": "out/icon-D.png",
+  "wait": 700
+ },
+ {
+  "url": "http://127.0.0.1:8765/icon.html?v=E",
+  "width": 704,
+  "height": 704,
+  "scale": 1,
+  "out": "out/icon-E.png",
+  "wait": 700
+ }
+]

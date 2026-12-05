@@ -1,294 +1,118 @@
-# orca-pixel-office
+# Pixel Office
 
-Orca 플러그인입니다. 오른쪽 사이드 패널에 2D 도트 사무실을 그리고, Orca 봇마다 책상 하나와 캐릭터 하나를 위에서부터 한 줄씩 놓아 지금 상태와 하는 일을 보여 줍니다.
+English | [한국어](README.ko.md)
 
-| 카페 | 기본 사무실 |
-| --- | --- |
-| ![카페 테마 패널](docs/panel-cafe.png) | ![기본 사무실 테마 패널](docs/panel-office.png) |
+A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. Every bot gets a desk, and the room shows what each one is doing right now.
 
-| 마우스를 올렸을 때 | 확인 필요가 막 생겼을 때 |
-| --- | --- |
-| ![툴팁 스크린샷](docs/tooltip-needs.png) | ![깜빡이는 줄](docs/flash.png) |
+![Two Pixel Office panels: pixel people at their desks on the left, the bots' own profile images on the right, each with status bubbles and current work.](assets/cover.png)
 
-| 갱신 실패 | 기다린 시간 | 모두 대기 중 |
-| --- | --- | --- |
-| ![갱신 실패](docs/failed.png) | ![경과 시간](docs/elapsed.png) | ![모두 대기 중](docs/idle.png) |
+- **Status at a glance.** Typing means working, a red ❗ bubble means the bot needs you, ✓ means it just finished, Zzz means idle.
+- **Workers on the floor.** Each worker a bot dispatched stands beside its desk in a hard hat. One stopped at a permission prompt or a question gets its own ❗.
+- **The details on hover.** A tooltip shows the open items, their pull requests, and the question the bot is asking you.
+- **A list under the room.** Every bot's open work, plus what it closed in the last seven days.
+- **Four themes.** Office, night office, cafe and workshop. Show pixel people or your bots' own profile images.
+- **Your seating plan.** Reorder bots or hide the ones you do not want to see.
 
-| 항목 없이 채팅에서 하는 일 | 승인 대기 워커와 못 읽은 봇 |
-| --- | --- |
-| ![채팅 작업](docs/chat.png) | ![승인 대기](docs/stuck.png) |
+The panel speaks Korean when Orca's interface is in Korean, and English otherwise. It reads the language when it opens, so after changing Orca's language, close and reopen the panel. Every picture here was taken with made-up bots and made-up work.
 
-모두 패널 코드(`panel.html`, `src/`)를 헤드리스 Chrome에서 띄우고 가짜 봇 데이터를 넣어 찍은 것입니다. 프로필 이미지는 자리표시 그림입니다. 첫 두 그림은 360px 폭이고, 위에서부터 확인 필요(작업 중이기도 함, 승인 대기 워커와 넘겨받은 일), 작업 중, 완료, 대기 중, 못 읽은 봇입니다.
+## Install
 
-## 상태
+**Requires Orca 1.4.248 or later.** Older Orca does not load the plugin. The repository is public, so no access rights or Git sign-in are needed.
 
-| 상태 | 그림 | 기준 |
-| --- | --- | --- |
-| 작업 중 | 타이핑 | 봇의 채팅 중 하나가 `working` |
-| 확인 필요 | 머리 위 ❗ 말풍선 | 봇에 `needs_you` 항목이 있거나(오너가 미룬 항목은 빼고), 채팅이 `blocked`·`waiting` |
-| 완료 | ✓ 말풍선 | 채팅이 끝난 지 10분 이내 |
-| 대기 중 | 졸기, Zzz | 그 밖의 경우 |
+### From the Orca plugin directory
 
-확인 필요인 봇이 일하는 중이면 ❗ 말풍선과 타이핑을 함께 보여 줍니다.
+Once Pixel Office is listed, install it from Orca's Settings → Plugins, or with its id:
 
-## 테마
+```sh
+orca plugin install hoon25.pixel-office
+```
 
-패널 요약 줄 오른쪽 끝의 톱니(⚙)를 누르면 작은 메뉴가 뜨고, `테마`(설정 키 `theme`)와 `책상 뒤 캐릭터`(설정 키 `character`)를 바로 고를 수 있습니다. 지금 값에 ✓가 붙고, 테마 줄에는 그 테마의 벽·바닥 색 견본이 붙습니다. 고르면 저장 버튼 없이 바로 적용되고 메뉴는 열린 채로 있습니다. 바깥을 누르거나 Esc를 누르면 닫힙니다. 키보드로는 Tab으로 톱니에 가서 Enter로 열고, 위·아래 화살표로 줄을 옮겨 Enter로 고릅니다. 저장하지 못하면 ✓가 원래 값으로 돌아가고 방 아래에 `설정을 바꾸지 못했습니다: 이유`가 나옵니다. 이 안내는 15초마다 다시 읽어도 지워지지 않고, 메뉴에서 다음 저장이 될 때 지워집니다.
-
-![톱니 메뉴](docs/settings-menu.png)
-
-같은 두 설정은 Orca 설정 → 플러그인 → Pixel Office에서도 바꿀 수 있습니다. 두 곳은 같은 값을 쓰므로, 어느 쪽에서 바꿔도 패널이 바로 다시 그리고 열려 있는 메뉴의 ✓도 따라 옮겨 갑니다.
-
-책상 뒤에 앉는 모습은 `책상 뒤 캐릭터`에서 고릅니다. `픽셀 사람`(`pixel`, 기본값)은 지금처럼 픽셀 사람을 그리고, `봇 이미지`(`image`)는 그 자리에 봇의 프로필 이미지를 가운데 기준 정사각형으로 잘라, 도트로 줄이지 않고 화면 해상도 그대로 넣습니다. 노트북과 머그는 이미지 앞에 놓입니다. 모든 봇에 같이 적용되고, 프로필 이미지가 없거나 못 불러온 봇은 픽셀 사람으로 나옵니다.
-
-| 기본 사무실 (`office`) | 야간 사무실 (`night`) | 카페 (`cafe`) | 워크샵 (`workshop`) |
-| --- | --- | --- | --- |
-| ![기본 사무실](docs/theme-office.png) | ![야간 사무실](docs/theme-night.png) | ![카페](docs/theme-cafe.png) | ![워크샵](docs/theme-workshop.png) |
-
-테마는 벽·바닥, 벽의 소품, 책상 색, 그리고 이름표·카드·툴팁과 상태 칩의 색을 바꿉니다. 캐릭터, 말풍선, 깜빡임은 모든 테마에서 같습니다. 바닥에 바로 그리는 Zzz와 워커 다리는 어두운 바닥에서 밝은 색으로 바뀝니다. 패널 자체의 배경과 요약 줄·목록의 보통 글자는 Orca 색을 따릅니다.
-
-모든 테마가 지키는 규칙입니다.
-
-- 바닥은 조용하게: 바닥 두 색의 상대 휘도 비가 1.08 이하이고, 무늬는 1px 이음매나 점뿐입니다(사무실 1.06, 야간 1.05, 카페 1.00, 워크샵 1.05).
-- 소품은 그 장소에만 있는 것: 사무실은 창문·화이트보드, 야간은 달이 뜬 창문·어두운 화이트보드, 카페는 흰 서브웨이 타일, 철제 창, 행잉 화분 두 개, 레터보드 메뉴, 테라조 바닥이고, 워크샵은 낮 숲속 캠핑장의 하늘과 소나무 숲, 텐트, 깃발 줄, 기둥에 건 랜턴, 풀잎 점이 찍힌 잔디입니다.
-- 봇 줄 오른쪽의 글자는 불투명한 카드 하나에 모읍니다.
-- 상태 칩(확인 필요, 작업 중, 승인 대기, 완료)은 요약 줄, 아래 목록, 툴팁에서 같은 테마 색을 쓰고, 모든 글자가 배경과 4.5:1 이상입니다. 테마를 더하려면 `src/themes.ts`에 항목 하나를 넣고 `orca-plugin.json`의 `theme` 설정에 키와 이름을 더합니다.
-
-## 봇 순서와 숨김
-
-봇은 처음에 `orca bot list` 순서, 곧 봇을 만든 순서대로 앉습니다. Orca 사이드바에서 바꾼 순서는 플러그인에 넘어오지 않아서, 순서는 Pixel Office 안에서 따로 정합니다. 톱니 메뉴 맨 아래의 `봇 순서와 숨김 ›`을 누르면 같은 메뉴가 봇 목록으로 바뀌고, 맨 위 `‹ 봇 순서와 숨김`을 누르면 돌아갑니다.
-
-| 순서를 바꾸고 감마봇을 숨김 | 모든 봇을 숨겼을 때 |
-| --- | --- |
-| ![봇 순서와 숨김](docs/bot-order.png) | ![모두 숨김](docs/all-hidden.png) |
-
-- 봇마다 자리 번호, 이름, `보임`/`숨김`, ▲ ▼가 한 줄입니다. ▲ ▼는 한 칸씩 옮기고, 맨 위 봇의 ▲와 맨 아래 봇의 ▼는 꺼져 있습니다. 끌어서 옮기기는 없습니다.
-- 누르면 저장 버튼 없이 바로 저장하고 다시 그립니다. 방의 자리와 아래 목록의 봇 묶음이 같은 순서를 따릅니다. 누른 뒤에도 키보드는 같은 봇의 버튼에 남습니다.
-- `보임`을 누르면 그 봇을 숨기고, `숨김`을 누르면 다시 보입니다. 숨긴 봇은 방, 아래 목록(지난 일 포함), 요약 줄의 집계에서 빠지고 깜빡이지도 않습니다. 목록에서는 흐리게 제자리에 남아 ▲ ▼로 옮길 수 있고, 자리 번호 대신 `–`가 붙습니다. 다시 보이게 하면 그 순서의 자리로 돌아옵니다.
-- 숨긴 봇이 있으면 요약 줄 끝에 흐린 글자로 `숨김 N`이 나옵니다. 누르면 메뉴가 이 목록으로 바로 열립니다. 숨긴 봇 중 확인이 필요한 봇이 있으면 그 옆에 테두리만 있는 `확인 필요 N` 칩이 붙고(깜빡이지 않음), 목록에서는 그 봇 이름 옆에 `확인 필요` 칩이 붙습니다. 기준은 요약 줄의 확인 필요와 같습니다.
-- `만든 순서로 되돌리기`는 정해 둔 순서만 지우고 숨김은 그대로 둡니다. 순서를 정한 적이 없으면 꺼져 있습니다. `모두 보이기`는 숨김만 풀고 순서는 그대로 둡니다. 숨긴 봇이 없으면 꺼져 있습니다. 둘 다 확인 창은 없습니다.
-- 새 봇은 보이는 상태로, 정해 둔 순서의 맨 아래에 앉습니다. 새 봇이 여럿이면 그들끼리는 만든 순서입니다. 지워진 봇은 건너뛰고 남은 봇의 순서는 그대로이며, 저장된 값에 남은 지워진 봇은 다음에 저장할 때 함께 지웁니다. 상태를 못 읽은 봇도 목록에 나오고 옮기거나 숨길 수 있습니다.
-- 모든 봇을 숨기면 빈 방을 그대로 그리고, 방 아래에 안내와 `모두 보이기` 버튼이 나옵니다. 톱니와 `숨김 N`은 그대로 있습니다.
-- 메뉴는 패널 높이의 70%까지 커지고, 봇이 많아 넘치면 목록만 스크롤합니다.
-- 저장하지 못하면 순서와 숨김이 원래대로 돌아가고, 방 아래에 `설정을 바꾸지 못했습니다: 이유`가 나옵니다.
-- 순서와 숨김은 봇 이름이 아니라 봇 ID로, 플러그인 저장소(`storage:own`)의 `seats` 키에 `{ "order": [봇 ID…] 또는 null, "hidden": [봇 ID…] }`로 저장합니다. Orca 플러그인 설정(`contributes.settings`)은 문자열·숫자·정수·참거짓 값만 받아서 목록을 설정으로 둘 수 없습니다. 그래서 **Orca 설정 → 플러그인 → Pixel Office 화면에는 봇 순서와 숨김이 나오지 않습니다.** 패널의 톱니 메뉴에서만 바꿉니다.
-
-## 상태 요약 줄
-
-사무실 위에 `확인 필요 2` `작업 중 1` `대기 3`처럼 상태별 봇 수가 한 줄로 나옵니다. 확인 필요, 작업 중, 완료는 테마 색의 칩입니다. 툴팁의 상태와 같은 기준으로 봇마다 한 번씩 셉니다. 확인 필요이면서 작업 중인 봇은 확인 필요로 셉니다. 0인 상태는 빼고, 모든 봇이 대기 중이면 `모두 대기 중`이라고 씁니다. 숨긴 봇은 세지 않고 끝에 `숨김 N`으로 따로 씁니다([봇 순서와 숨김](#봇-순서와-숨김)).
-
-같은 줄 오른쪽은 봇 상태를 마지막으로 읽은 때(`방금`, `N분 전`)입니다. 마지막으로 읽기에 실패하면 회색 `갱신 실패 · N분 전 상태`로 바뀌고, 다음에 읽으면 사라집니다. 실패 이유는 전처럼 사무실 아래에 나옵니다.
-
-패널을 열면 지난번에 저장해 둔 봇 상태부터 지금의 봇 순서와 숨김대로 보여 주고, 그동안 오른쪽에 `마지막 갱신 N분 전`이라고 씁니다. 새로 읽은 상태가 오면 바로 바뀝니다. 새로 읽을 때는 봇마다의 상태를 먼저 보여 주고, 워커의 Run 진행률과 봇 사이 메일은 곧이어 채웁니다.
-
-## 확인 필요가 막 생겼을 때
-
-다시 읽었을 때 확인 필요가 아니던 봇이 확인 필요가 되면 그 봇의 줄 바닥이 10초 동안 깜빡이고, ❗ 말풍선이 더 크게 흔들리고, 요약 줄의 확인 필요 숫자도 깜빡입니다. 패널을 처음 열었을 때는 깜빡이지 않습니다. 열 때 먼저 보여 주는 저장본과도 비교하지 않습니다.
-
-## 승인하거나 답하면
-
-워커의 권한 승인(Allow/Deny)을 하거나 확인 필요 항목의 질문에 답하면, 그 봇의 빨간 표시(❗, 줄 깜빡임, 요약 줄의 확인 필요 숫자, 기다린 시간, `승인 대기` 칩)가 3초 안에 모두 사라집니다. 깜빡이던 10초가 남았어도 멈추고, 마우스를 올려 둔 툴팁도 새로 읽은 내용으로 바뀝니다.
-
-## 기다린 시간
-
-확인 필요 항목이 30분 넘게 기다리면 이름표 끝에 `30분`, `2시간`, `1일`처럼 작게 붙고, 2시간이 넘으면 빨갛게 바뀝니다. 패널이 좁아 이름표가 넘치면 `2h`처럼 짧게 쓰고, 그래도 안 되면 이름표에서 빼고 툴팁에만 둡니다. 툴팁의 그 항목 줄 끝에도 `(2시간째)`가 붙습니다. 봇의 확인 필요 항목 중 가장 오래된 것의 `updatedAt`(없으면 `lastActivityAt`)부터 셉니다. 항목 없이 채팅만 기다리는 경우에는 시간이 나오지 않습니다. 오너가 미룬 항목은 세지 않습니다([미룬 항목](#미룬-항목)).
-
-## Orca 봇·오케스트레이션 정보
-
-봇 항목과 오케스트레이션에 이미 있는 정보 중 다섯 가지를 더 보여 줍니다. 책상 옆에는 아이콘과 한 줄만 두고, 자세한 내용은 툴팁과 아래 목록에 둡니다.
-
-| 사무실과 목록 | 확인 필요 항목의 질문과 선택지 |
-| --- | --- |
-| ![봇·오케스트레이션 정보](docs/orca-info.png) | ![질문과 선택지 툴팁](docs/tooltip-ask.png) |
-
-| 대기 사유와 봇 사이 질문 | 미룬 항목 |
-| --- | --- |
-| ![대기 사유와 질문 툴팁](docs/tooltip-wait-mail.png) | ![미룬 항목 툴팁](docs/tooltip-snoozed.png) |
-
-### 질문과 선택지
-
-확인 필요 항목의 툴팁에 질문 요약 아래로 결정마다 질문(`question.decisions[].question`)과 선택지(`replies[].label`)가 한 줄씩 나오고, 봇이 추천한 선택지(`recommended`)에는 `(추천)`이 붙습니다. 읽기만 하고, 답은 Orca에서 합니다.
-
-### 대기 사유
-
-대기(`waiting`) 항목은 무엇을 기다리고 무엇이 깨우는지(`wait.text`)를 ⏳와 함께 보여 줍니다. 그 항목이 방에 보이는 항목이면 하는 일 줄 아래에 한 줄, 툴팁과 아래 목록에는 항상 나옵니다.
-
-### 미룬 항목
-
-오너가 미룬 항목(`snoozedUntil`이 아직 오지 않은 항목)은 확인 필요로 세지 않습니다. 요약 줄 숫자, 깜빡임, ❗ 말풍선, 기다린 시간에서 빠지고, 이름표에는 나오지 않습니다. 방에 보이는 하는 일도 미룬 항목보다 다른 항목을 먼저 고르고, 툴팁에는 `💤 미룸 · 2시간 뒤 다시`, 아래 목록에는 `💤 미룸` 칩으로만 나옵니다.
-
-### 봇 사이 질문과 넘김
-
-봇이 다른 봇에게 보낸 질문에 아직 답이 없거나, 넘긴 일을 받는 봇이 아직 받지 않았으면 보낸 봇의 줄에 `✉️ ↓ 감마봇의 답을 기다림`, `✉️ ↑ 알파봇에게 넘김 · 아직 안 받음`이 나옵니다. 화살표는 받는 봇이 있는 쪽(위·아래 줄)입니다. 여러 건이면 `외 N`이 붙고, 툴팁과 아래 목록(`✉️ 답 대기`, `✉️ 넘김` 칩)에 전부 나옵니다. 항목으로 넘긴 일(`orca bot item add --for bot:`)은 받는 봇 쪽 `○○에게서 N건`으로 이미 보이므로 여기서는 뺍니다.
-
-### 오케스트레이션 진행률
-
-봇의 일하는 워커가 속한 오케스트레이션 Run이 있으면 워커 캐릭터 옆에 `3/5 · 게이트 1`처럼 완료한 태스크/전체 태스크와 아직 열린 결정 게이트 수가 작게 붙습니다. 툴팁에는 Run의 목표와 열린 게이트의 질문이, 아래 목록에는 `Run` 칩 줄과 `게이트 대기:` 줄이 나옵니다.
-
-### 넣지 않은 것: 예약·감시
-
-`orca automations list --json`은 읽히지만 이 컴퓨터에 자동화가 하나도 없어(`automations: []`) 어느 필드가 봇과 다음 실행 시각, 감시 중인 PR을 가리키는지 실제 출력으로 확인할 수 없었습니다. 그래서 🕒·👀 표시는 넣지 않았습니다.
-
-새 표시(⏳, 💤, ✉️, 태스크·게이트 수)도 [테마](#테마)의 카드 색과 칩 색을 씁니다. 방의 `✉️`·`⏳` 줄은 카드 안 한 줄, 워커 옆 `3/5`는 카드의 흐린 글자, 아래 목록의 `✉️` 칩은 카드 색 칩(카드 바탕·테두리에 카드 글자), `💤 미룸`·`Run` 칩은 대기 칩 색, 툴팁의 질문은 카드 글자, 선택지는 흐린 글자입니다. 네 테마 모두 대비 4.5:1 이상입니다.
-
-## 하는 일과 넘긴 일
-
-마우스를 올리지 않아도 봇의 줄마다 다음이 보입니다. 이름표는 책상 아래, 나머지 글자는 책상 오른쪽의 카드 하나에(✉️ 봇 사이 메일, 💬 요청, 하는 일, ⏳ 대기 사유, PR, 넘겨받은 일·승인 대기 칩 순서) 들어가고, 워커는 카드 아래 바닥에 섭니다. 오른쪽에 쓸 글자가 없으면 카드도 없습니다.
-
-- 이름표: 봇 이름 앞에 봇의 프로필 이미지가 작게 붙습니다. 이미지가 없거나 읽지 못하면 이름만 나옵니다. 이름표가 책상 칸(− 4px)보다 넓어지면 먼저 기다린 시간을 짧게 쓰고(`30분`→`30m`, `2시간`→`2h`, `1일`→`1d`, 2시간 이상은 그대로 빨강), 그래도 넘치면 이름을 말줄임표로 줄이되 세 글자는 남깁니다. 세 글자로도 안 들어가면 기다린 시간을 빼고 툴팁에서 보게 합니다. 이름표에 마우스를 올리면 이름 전체가 나오고, 커서와 클릭은 그 봇의 책상 위와 같습니다.
-- 하는 일: 봇의 열린 항목 중 하나의 제목입니다. 확인 필요, 진행 중, 대기, 예정 순으로 고르고, 나머지는 아래 [하는 일 목록](#하는-일-목록)에 나옵니다. 앞의 점은 그 항목의 상태입니다(테마의 확인 필요·작업 중·완료 칩 색). 제목은 두 줄까지 쓰고 넘치면 말줄임표로 자릅니다. 카드가 아래 워커 캐릭터(멈춘 워커는 머리 위 ❗까지)에서 2px 안쪽까지 내려오는 줄에서는 제목을 먼저 한 줄로 쓰고, 그래도 닿으면 아래 줄부터 PR, ⏳, 💬, ✉️ 순으로 뺍니다. 제목 한 줄과 칩 줄은 항상 남습니다.
-- `💬 요청`: 봇의 채팅 중 에이전트가 지금 일하는 채팅이 있으면 맨 위에 한 줄 나옵니다. 항목 없이 채팅에서 하는 일(예: 다른 채팅의 `/daily-digest`)도 보이게 하려는 것입니다. 채팅 제목은 실제 일과 다를 수 있어 마지막 요청의 첫 줄만 쓰고, 제목은 툴팁에서 봅니다(요청이 아직 없으면 제목). 둘째 채팅부터는 아래 목록에 나옵니다. 채팅이 일을 마치면 사라집니다.
-- PR: 열린 항목들의 PR 번호와 상태(`PR #41 open`)입니다. 자리에 맞게 잘리고, 툴팁에 저장소까지 전부 나옵니다.
-- `✉️ ↓ 감마봇의 답을 기다림`: 다른 봇에게 보낸 질문이나 넘긴 일이 아직 나가 있으면 맨 위에 한 줄 나옵니다([봇 사이 질문과 넘김](#봇-사이-질문과-넘김)).
-- `⏳ …`: 하는 일이 대기 항목이면 그 아래에 무엇을 기다리는지 한 줄 나옵니다.
-- `알파봇에게서 1건`: 열린 항목 중 다른 봇이 넘긴 것이 있으면 넘긴 봇의 이름과 건수가 붙습니다. 방에 보이지 않는 항목도 셉니다.
-- 워커 캐릭터: 봇이 워커에게 맡긴 일이 진행 중이면 책상 오른쪽에 안전모를 쓴 작은 캐릭터가 가로로 서 있고, 워커가 끝나면 사라집니다. 방 폭에 들어가는 만큼(최대 열 명) 그리고, 더 많으면 한 명 적게 그리고 `+N`을 붙입니다. 워커가 오케스트레이션 Run에 속해 있으면 그 옆에 `3/5 · 게이트 1`이 붙습니다. 이 글자는 카드 오른쪽 끝까지 쓰고 넘치면 말줄임표로 자릅니다.
-- 승인 대기: 워커가 권한 승인(Allow/Deny)이나 질문에 멈춰 있으면 그 워커는 움직이지 않고 머리 위에 ❗ 말풍선이 뜨며, 카드 안에 `승인 대기` 칩(확인 필요 색 글자와 테두리)이 붙습니다. 멈춘 워커는 맨 앞에 그려 `+N`에 가려지지 않습니다. 그 봇은 확인 필요로 셉니다(요약 줄, 깜빡임, 기다린 시간 모두).
-- 정보를 못 읽음: 봇 하나의 채팅이나 항목을 읽지 못하면(봇이 지워졌거나 다른 컴퓨터에 있는 경우 등) 그 봇은 빈 책상과, 이름 뒤에 `못 읽음`이 붙은 회색 이름표로만 나오고 나머지 봇은 그대로 보입니다. 툴팁에 이유가 나오고, 요약 줄에는 `못 읽음 N`으로 따로 셉니다. 요약 줄의 `갱신 실패`는 `orca bot list`나 `orca agent list` 자체가 실패했을 때만 뜹니다.
-
-## 하는 일 목록
-
-사무실 그림 아래에 봇마다 지금 일을 한 줄씩 적습니다. 그림 속 `+N`(항목·채팅이 더 있다는 숫자)은 이 목록과 겹쳐서 없앴습니다. 워커 캐릭터 뒤의 `+N`은 그림에 다 그리지 못한 워커 수라 남겼습니다.
-
-| 항목이 적을 때 | 많아서 목록이 스크롤될 때 |
-| --- | --- |
-| ![목록](docs/list-few.png) | ![목록 스크롤](docs/list-scroll.png) |
-
-- 봇 이름 아래에 줄마다 상태 칩과 제목입니다. 칩은 `질문 대기`(확인 필요 항목), `작업 중`(진행 중 항목), `대기`(대기·예정 항목, 완료 칩 색)입니다.
-- 넘긴 일: 항목을 맡은 워커는 그 항목 바로 아래에 `↳`로 들여 씁니다. 일하는 워커는 `작업 중`, 권한 승인이나 질문에 멈춘 워커는 `❗ 승인 대기`입니다. 다른 봇이 넘긴 항목은 줄 끝에 `알파봇에게서`가 붙습니다.
-- 항목 없이 채팅에서 하는 일은 `💬 작업 중`으로, 방에 보이는 첫 채팅까지 모두 나옵니다.
-- 다른 봇에게 보낸 질문과 넘긴 일 중 아직 나가 있는 것은 `✉️ 답 대기`·`✉️ 넘김` 칩과 제목, 줄 끝에 `→ 받는 봇`.
-- 대기 항목 아래에는 `⏳ 기다리는 것`이 회색으로 한 줄, 미룬 확인 필요 항목은 `💤 미룸` 칩.
-- 오케스트레이션 Run은 `Run` 칩과 목표, 줄 끝에 `3/5 완료`, 그 아래에 열린 게이트마다 `게이트 대기: 질문`.
-- 순서: 확인 필요·진행 중 항목, 봇 사이 질문·넘김, 채팅, 대기·예정·미룬 항목, Run.
-- 열린 일이 없는 봇은 이름 옆에 `열린 일 없음`, 읽지 못한 봇은 `정보를 못 읽음`.
-- 제목은 한 줄에서 말줄임표로 자르고, 줄에 마우스를 올리면 전체 제목이 나옵니다.
-- 줄이 많으면 목록만 스크롤되고 사무실은 그대로 보입니다. 사무실이 패널보다 길면(봇이 많을 때) 목록은 최소 96px을 남기고 패널 전체가 스크롤됩니다.
-
-목록의 제목은 Orca의 글자·배경색을 쓰고, 칩은 테마 색입니다. 칩은 자기 배경을 가져서 어느 Orca 색에서도 글자 대비가 4.5:1 이상입니다.
-
-| 기본 사무실 | 야간 사무실 | 카페 |
-| --- | --- | --- |
-| ![기본 사무실과 목록](docs/list-theme-office.png) | ![야간 사무실과 목록](docs/list-theme-night.png) | ![카페와 목록](docs/list-theme-cafe.png) |
-
-## 툴팁
-
-캐릭터에 마우스를 올리면 툴팁이 뜹니다. 첫 줄은 `이름 · 상태 · 마지막 활동 N분 전`입니다. 마지막 활동은 봇 채팅들의 `lastActivityAt` 중 가장 최근 값입니다. 그 아래에는 상태마다 가장 먼저 볼 것이 나옵니다.
-
-| 상태 | 맨 위에 나오는 것 |
-| --- | --- |
-| 확인 필요 | 확인 필요 항목이 묻는 질문의 요약(`question.gist`, 없으면 `question.text` 첫 줄)과 질문 수(`· 질문 4개`), 그 아래 결정마다 질문과 선택지(추천 표시). 미룬 항목은 빼고, 워커가 승인에 멈춰 있으면 `❗ 워커 승인 대기 · 워커 이름` |
-| 작업 중 | 일하는 채팅의 제목, 마지막 요청, 마지막 답 |
-| 완료·대기 | 가장 최근에 닫은 항목의 제목과 닫은 시각(`closedAt`), 닫을 때 남긴 메모(`closeNote`). 닫은 항목이 없으면 가장 최근 채팅의 마지막 답 |
-
-그다음은 아직 나가 있는 봇 사이 질문·넘김, 열린 항목 전부, 오케스트레이션 Run입니다. 항목마다 전체 제목, 미룬 시각, 대기 사유, 넘긴 봇, 일하는 워커, PR이 함께 나옵니다. 질문, 답, 메모가 길면 두 줄에서 자릅니다. 질문 수와 닫은 시각은 잘리지 않습니다.
-
-닫은 항목은 완료·대기인 봇만 따로 읽습니다(`orca bot item list --status done,canceled`). 항목은 최근에 바뀐 순서로 오고 닫힐 때 바뀌므로, 보통 첫 페이지 20건만 읽습니다. 이 읽기에 실패해도 봇은 그대로 보이고 마지막 답이 대신 나옵니다.
-
-| 확인 필요 | 작업 중 | 완료 | 대기 중 |
-| --- | --- | --- | --- |
-| ![확인 필요 툴팁](docs/tooltip-needs.png) | ![작업 중 툴팁](docs/tooltip-working.png) | ![완료 툴팁](docs/tooltip-done.png) | ![대기 중 툴팁](docs/tooltip-idle.png) |
-
-캐릭터를 클릭하면 그 봇의 Home 채팅이 있는 워크스페이스가 Orca에서 열립니다.
-
-## 설치
-
-Orca 1.4.248 이상이 필요합니다. 이 레포는 공개 레포라서 따로 접근 권한이나 Git 로그인 없이 바로 설치할 수 있습니다.
-
-### 설치하고 열기
+### Before it is listed: from the GitHub repository
 
 ```sh
 orca plugin install hoon25/orca-pixel-office
-# 처음에는 승인이 필요하다며 받을 권한과 fingerprint를 보여 주고 아무것도 설치하지 않습니다.
-# 내용을 확인한 뒤 출력된 명령을 그대로 다시 실행합니다.
+# The first run lists the access the plugin asks for and a fingerprint, and installs nothing.
+# Read it, then run the command it prints:
 orca plugin install hoon25/orca-pixel-office --approve ap1-…
-orca plugin open hoon25.pixel-office    # 오른쪽 사이드바에 패널을 엽니다.
+orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 ```
 
-- 설치된 플러그인 id는 `hoon25.pixel-office`입니다(레포 주인 + manifest의 `id`).
-- 버전 태그(`vX.Y.Z`)가 없으면 기본 브랜치의 최신 커밋에 고정해 설치합니다. 브랜치나 태그를 고르려면 `hoon25/orca-pixel-office@<브랜치 또는 태그>`로 씁니다.
-- 새 버전 받기는 `orca plugin update hoon25.pixel-office`, 지우기는 `orca plugin uninstall hoon25.pixel-office`입니다.
+- Either way the plugin id is `hoon25.pixel-office` (repository owner + the manifest's `id`).
+- Without a version, Orca installs the newest version tag (`vX.Y.Z`), or the default branch when there is none. Pin one with `hoon25/orca-pixel-office@v1.0.0`.
+- Update with `orca plugin update hoon25.pixel-office`, remove with `orca plugin uninstall hoon25.pixel-office`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-### 요청하는 권한
+## Access it asks for, and what it stores
 
-- `trusted-worker`: 워커가 `orca` CLI(`orca bot list`, `orca bot chats`, `orca bot item list`, `orca agent list`, `orca orchestration worker-show`·`inbox`·`run-list`·`task-list`·`gate-list`)를 실행하고 봇의 프로필 이미지 파일을 읽습니다. 모두 읽기 명령이고, 오케스트레이션 상태를 바꾸거나 메일을 보내지 않습니다.
-- `agent:read`: 에이전트 상태가 바뀌면 알림을 받아 바로 다시 읽습니다.
-- `workspace:write`: 클릭한 봇의 워크스페이스를 엽니다. 이 권한으로 할 수 있는 일 중 워크스페이스 열기만 씁니다.
-- `settings:own`: 이 플러그인의 `테마`·`책상 뒤 캐릭터` 설정을 읽고, 톱니 메뉴에서 고른 값을 저장합니다. Orca가 설정 화면에 선언한 설정을 보여 주려면 이 권한이 필요합니다.
-- `storage:own`: 이 플러그인의 저장소에 세 가지를 읽고 씁니다. 톱니 메뉴에서 정한 봇 순서와 숨김(`seats`), 패널을 열 때 첫 화면을 빨리 보여 주려고 저장하는 마지막으로 읽은 봇 상태 하나(`lastRead`), 봇마다 128px로 줄인 프로필 이미지(`avatar:<봇 id>`, 이미지 파일이 바뀌면 덮어쓰고 없어진 봇 것은 지웁니다)입니다. 다른 데이터는 저장하지 않고, 다른 곳으로 보내지 않습니다.
+- **Runs its own code (`trusted-worker`).** Orca has no plugin API for bots yet, so the plugin's worker runs read-only `orca` CLI commands on this computer: `orca bot list`, `bot chats`, `bot item list`, `agent list`, and `orca orchestration worker-show`, `inbox`, `run-list`, `task-list`, `gate-list`. It never changes a bot, an item or an orchestration, and never sends mail. It also reads each bot's `bot.json` and `avatar.png` under `~/.orca/bots/` for the profile pictures; it does not write or delete any file there.
+- **`agent:read`**: to hear when an agent's status changes and read the bots again right away.
+- **`workspace:write`**: to open a bot's workspace when you click it. Opening a workspace is the only thing it does with this access.
+- **`settings:own`**: to read and save the plugin's two settings, the theme and the character behind the desk.
+- **`storage:own`**: the plugin keeps three things in its own storage:
+  - `seats`: the bot order and the hidden bots you chose, by bot id.
+  - `avatar:<bot id>`: each bot's profile picture, shrunk to 128 px. A changed picture replaces it; a deleted bot's is removed.
+  - `lastRead`: the last read of every bot, so the panel can show something at once when it opens. It is saved as plain JSON after every successful read, which is every 15 seconds and after agent status changes (at most once every 3 seconds) while the panel is open and visible, and it stays until the plugin is uninstalled. It holds what the panel shows, **hidden bots included**: bot names and ids, the titles of open items and of the workers on them, the questions items ask with their reply choices, what waiting items wait on, the names of bots that handed work over, pull request references, the title of each working chat with the first 120 characters of its last request and of its last answer, the start of each bot's last answer, the subjects of questions and handovers still out between bots, orchestration Run goals and pending gate questions, and the title and closing note of the item each bot closed last.
 
-봇의 프로필 이미지는 이 컴퓨터의 `~/.orca/bots/*/avatar.png`에서 읽습니다. 없거나 읽지 못하면 이름만 나옵니다.
+### Nothing leaves this computer
 
-## 개발 모드
+- Neither the panel nor the worker makes any network request (no `fetch`, `XMLHttpRequest`, WebSocket or remote image). What they read is drawn in the panel and kept only in the plugin storage above.
+- The one exception is a click: a pull request link in a bot's recent history opens that address in your default browser, and Orca asks first the first time you open a given host.
+- When the `orca` CLI itself talks to an Orca server (for example a paired computer), that is Orca's own behaviour; the plugin sends nothing of its own.
+- The screenshot kit in `tools/screenshots/` is for development only and the plugin never loads it; it fetches the cover title's font from Google Fonts.
 
-레포를 직접 받아 고칠 때만 씁니다. 설치한 플러그인과 함께 켜 두면 패널이 둘 생기니, 하나는 지우거나 내려 둡니다.
+## Features
+
+- **Four states per bot**: working, needs you, just finished (✓ stays for 10 minutes) and idle. When a bot starts needing you, its row blinks for 10 seconds. A summary line on top counts the states and says when the bots were last read.
+- **A card beside each desk** shows, without hovering, the bot's current item, a chat it is working in, pull requests and work handed over by another bot. A worker awaiting approval also gets an approval chip. Approving or answering clears the red signs within 3 seconds.
+- **Waiting time**: once an item has waited on you for 30 minutes, the name tag says for how long; from 2 hours it turns red.
+- **Orca details**: the questions and reply choices an item asks, what a waiting item waits on, items you snoozed, questions and handovers between bots still unanswered, and the progress of orchestration Runs with their open decision gates.
+- **Recent history**: a fold per bot under the room lists what it closed in the last 7 days, with worker reports and pull requests.
+- **Click a bot** (its character or name tag) to open the workspace of its Home chat.
+- **Themes** keep every chip and card at a contrast of at least 4.5:1. The "character behind the desk" setting swaps the pixel person for each bot's profile picture.
+- **A gear menu in the panel** changes the theme and the character, and reorders or hides bots. The same two settings are also in Orca's Settings → Plugins → Pixel Office.
+
+![Three Pixel Office panels side by side in the office, cafe and night themes, each with four bots at desks.](assets/screenshots/01.png)
+*Office, cafe and night.*
+
+![A tooltip over a bot that needs its owner, with the question it asks and the quick replies, next to a panel in the workshop theme.](assets/screenshots/02.png)
+*Hover a bot to read what it is asking.*
+
+![The gear menu with theme and character choices, and the list for ordering and hiding bots.](assets/screenshots/03.png)
+*Pick a theme, reorder or hide bots.*
+
+![The work list under the room, with one bot's recently closed items opened.](assets/screenshots/04.png)
+*Open work and the last seven days, per bot.*
+
+![Four panels, one per theme: office, night office, cafe and workshop.](assets/screenshots/05.png)
+*Office, night, cafe, workshop.*
+
+![Two panels where each bot's own profile image sits behind its desk instead of a pixel person.](assets/screenshots/06.png)
+*Seat your bots' own profile images at the desks.*
+
+How each state, chip and line is worked out, with more pictures, is in [docs/how-it-works.md](docs/how-it-works.md).
+
+## Limitations
+
+- A click opens the bot's workspace, not a particular chat tab: the plugin API cannot choose a chat tab.
+- Work handed over only by mail shows on the sender's row until the other bot picks it up; after that, only handovers made as items (`orca bot item add --for bot:<name>`) show.
+- Scheduled and watching automations (`orca automations`) are not shown.
+- Profile pictures come from Orca's bot folders (`~/.orca/bots/*/avatar.png`), which is not an official API, so a change in Orca may hide them. A bot without a readable picture shows its name only.
+- With Orca in Korean, the panel and its gear menu are in Korean, but Orca's Settings → Plugins → Pixel Office still shows the setting names in English (Theme, Behind the desk): the manifest cannot hold strings per language.
+- The worker runs the `orca` CLI that ships with the running Orca, or the one on `PATH`.
+
+## Development
 
 ```sh
-orca plugin dev load .                 # 처음에는 승인이 필요합니다. 출력된 --approve 명령을 다시 실행합니다.
-orca plugin open local.pixel-office    # 개발 모드의 id는 local.pixel-office입니다.
-orca plugin dev unload .               # 그만 쓸 때
-orca plugin types . && npx -p typescript tsc -p .   # 선택: 타입 검사
+orca plugin dev load .                 # asks for approval the first time; run the --approve command it prints
+orca plugin open local.pixel-office    # a folder loads as local.pixel-office
+orca plugin test .                     # tests with a fake DOM and a fake orca CLI
+orca plugin types . && npx -p typescript tsc -p .   # type check
+orca plugin dev unload .
 ```
 
-빌드 단계는 없습니다. Orca가 `src/*.ts`를 패널을 열 때 변환하고, 파일을 저장하면 다시 불러옵니다.
+There is no build step: Orca transpiles `src/*.ts` when the panel opens and reloads on save. With an installed copy enabled as well you get two panels, so disable one. To add a theme, add an entry to `src/themes.ts`, its names to `src/strings.ts`, and its key and label to the `theme` setting in `orca-plugin.json`.
 
-## 지난 일 (최근 7일)
+The store pictures in `assets/` are taken with made-up bots by `tools/screenshots/` (Node 22.13+ and Google Chrome): `node tools/screenshots/build.mjs . <site>`, serve `<site>` on port 8765, then `node tools/screenshots/shoot.mjs tools/screenshots/plan.json`. Details are in [tools/screenshots/README.md](tools/screenshots/README.md).
 
-아래 목록의 봇 묶음 맨 끝에 `▸ 지난 일 7일` 접기 줄이 있습니다. 펼치면 그 봇이 최근 7일 동안 닫은 항목(완료·취소)이 끝난 시각 최근순으로 나옵니다.
+## License
 
-| 0건·3건 (기본 사무실) | 25건, 스크롤 (카페) |
-| --- | --- |
-| ![지난 일 0건과 3건](docs/history-office.png) | ![지난 일 25건](docs/history-scroll-cafe.png) |
-
-- 한 줄: `완료`(테마의 완료 칩 색) 또는 `취소`(카드 흐린 글자색 테두리 칩), 항목 제목(한 줄, 넘치면 말줄임, 마우스를 올리면 전체), 오른쪽에 끝난 때(오늘이면 `14:20`, 아니면 `12/02`).
-- 둘째 줄(작게, 흐린 글자): 워커가 결과 보고를 했으면 `↳ 보고: <보고 제목>`, PR이 있으면 `PR #41 merged`(누르면 Orca가 브라우저로 엽니다. 처음 여는 호스트는 Orca가 한 번 묻습니다), 취소된 항목은 `취소: <닫을 때 남긴 메모>`.
-- 펼치기 전에는 읽지 않아서 건수를 모릅니다. `지난 일 7일`만 보이고, 한 번 읽은 뒤에 `· N건`이 붙습니다. 읽어 보니 0건이면 `지난 일 7일 · 없음`이 되고 더 펼칠 수 없습니다.
-- 접힘 상태는 패널이 열려 있는 동안 봇마다 기억하고, 저장하지 않습니다.
-- 읽지 못하면 그 봇의 접기 줄만 `지난 일을 못 읽음`(회색)이 되고, 누르면 다시 읽습니다. 다른 봇과 열린 일 목록은 그대로입니다.
-- 15초 갱신에는 들어가지 않습니다. 펼칠 때 그 봇만 읽고 2분 동안 기억해서, 2분 안에 접었다 다시 펼치면 다시 읽지 않습니다. 펼쳐 둔 봇은 2분마다 다시 읽습니다.
-- 데이터: 워커가 `orca bot item list --bot <이름> --status done,canceled --limit 50`을 읽습니다. 목록은 최근 변경순이라 한 페이지의 마지막 항목이 7일보다 오래 전에 바뀌었으면 거기서 멈추고, 아니면 `nextCursor`로 다음 페이지를 읽되 3페이지(150건)까지입니다. `closedAt`이 7일 안인 항목만 남깁니다. 보고 제목은 `links` 중 `kind: dispatch`의 `report.subject`(여럿이면 `settledAt`이 가장 늦은 것), PR은 `kind: pr` 링크와 dispatch 링크의 `pr`(`number`, `state`, `url`)에서 옵니다.
-
-## 동작 방식
-
-```
-panel.html        캔버스와 툴팁이 들어 있는 패널 페이지
-src/panel.ts      워커에 봇 목록을 묻고, 캔버스를 움직이고, 요약 줄·이름표·하는 일 목록·지난 일·툴팁·톱니 메뉴(봇 순서와 숨김 포함)를 띄움
-src/scene.ts      방과 봇을 96px 이상 폭의 작은 격자에 한 줄씩 그림(방은 뒤 캔버스, 봇은 앞 캔버스, 프로필 이미지는 그 사이). 봇은 매 틱 그리고, 방은 크기·테마·깜빡이는 줄이 바뀔 때만 다시 그림
-src/themes.ts     테마별 벽·바닥·소품·책상 색
-src/sprites.ts    도트 그림(문자열 배열)과 색
-src/protocol.ts   패널과 워커가 주고받는 타입
-worker/main.mjs   orca CLI로 봇 상태를 읽는 워커
-worker/shrink.mjs 봇 프로필 이미지를 128px로 줄이는 PNG 읽기·쓰기
-test/             패널과 워커를 가짜 DOM·가짜 orca CLI로 돌리는 테스트(`orca plugin test .`)
-```
-
-- 플러그인 호스트 API에는 봇을 읽는 메서드가 없어서, 워커가 `orca bot list`, `orca bot chats`, `orca bot item list`, `orca agent list`를 실행해 상태를 계산합니다.
-- 일하는 채팅은 `orca bot chats`의 `title`, `lastAsked`, `lastSaid`와, 그 채팅 `id`를 `orcaSessionId`로 가진 `orca agent list` 행의 `state`가 `working`인지로 정합니다. 워커가 요청에서 에이전트 메일 머리말(`──── From: … ────` 띠, `Subject:` 줄, `[Reply: …]`·`[Agent mail …]` 줄)을 떼고 첫 줄만, 요청과 답을 각각 120자까지만 패널에 보냅니다. CLI가 메일을 한 줄로 접어 주면 제목과 본문이 붙어 있어 `Subject:` 글자만 뗍니다. 워커는 봇 채팅 목록에 없는 별도 에이전트라 같은 세션이 두 번 나올 일은 없고, 채팅 제목이 열린 항목이나 일하는 워커의 제목과 같으면 같은 일로 보고 채팅 줄을 뺍니다.
-- 승인 대기 워커: 항목의 dispatch 링크에는 dispatch id(`ref`, `ctx_…`)만 있어서, 워커가 `orca orchestration worker-show --dispatch <ref> --full`로 그 dispatch의 `dispatch.processIncarnation`(`structured:<orcaSessionId>`)을 얻고, 같은 `orcaSessionId`를 가진 `orca agent list` 행의 `state`가 `blocked`나 `waiting`이면 승인 대기로 봅니다. dispatch마다 한 번만 묻습니다. Orca가 세션을 알려 주지 않으면(다른 컴퓨터의 워커 등) 워커 제목이 같은 에이전트가 하나뿐일 때만 그것으로 봅니다.
-- 하는 일은 봇의 열린 항목에서 옵니다. 항목의 `madeBy`가 다른 봇이면 넘긴 일이고, `links` 중 `kind`가 `dispatch`이고 `state`가 `working`인 것이 일하는 워커입니다.
-- 프로필 이미지는 Orca가 봇 파일을 두는 `~/.orca/bots/*/avatar.png`에서 읽습니다(같은 폴더의 `bot.json`에 봇 id). 공식 API가 아니라서 Orca가 바뀌면 이미지가 안 나올 수 있습니다. 워커 응답이 1 MiB까지라 패널이 봇마다 따로 요청합니다. 워커는 이미지를 가운데 정사각형으로 잘라 128px로 줄여 보냅니다(`worker/shrink.mjs`, Node의 zlib만 써서 PNG를 읽고 덮이는 픽셀의 평균으로 줄인 뒤 다시 씁니다. 8비트가 아니거나 인터레이스된 PNG, PNG가 아닌 파일은 그대로 보냅니다). 패널에 그려지는 가장 큰 크기가 책상 뒤 64 CSS px(16 스프라이트 px × 배율 4)라서 2배 화면에서도 128px면 충분합니다. 패널은 받은 이미지를 플러그인 저장소에 파일 수정 시각과 함께 두고, 다음에 열 때 수정 시각이 같으면 워커에 묻지 않습니다.
-- 클릭하면 워커가 `workspace.open`을 부릅니다. 워크스페이스 id는 `orca agent list`가 봇의 Home 채팅에 붙여 주는 `worktreeId`(`folder:<uuid>`)입니다.
-- 확인 필요 항목의 질문과 선택지는 `orca bot item list`의 `question.decisions`(`question`, `replies[].label`, `replies[].recommended`), 대기 사유는 `wait.text`, 미룬 항목은 `snoozedUntil`이 지금보다 뒤인 열린 항목입니다(Orca도 같은 기준으로 미룸을 정합니다).
-- 봇 사이 질문과 넘김은 `orca orchestration inbox --limit 200`(봇 전체를 한 번에) 한 번으로 찾습니다. 보낸 곳·받는 곳(`from`·`to`)이 봇의 채팅(`orca_session_id:<채팅 id>`)이거나 봇의 워커가 속한 Run(`run:<id>`, 그 Run의 코디네이터에게 갑니다)인 메일 중, `question`은 답(`payload.requestId`가 그 메일 id)이 없는 것, `handoff`는 받는 쪽이 아직 받지 않은(`handled: false`) 것입니다. 항목을 넘기며 생긴 `msg_item_…` 메일은 뺍니다. 최근 200건 밖의 메일은 보지 않습니다.
-- 오케스트레이션 진행률: `worker-show --full`이 주는 dispatch의 `runId`(워커마다 한 번만 묻습니다)로 봇의 Run을 찾고, Run마다 `task-list --run <id>`(`status`가 `completed`인 수/전체)와 `gate-list --run <id> --status pending`을 읽습니다. Run의 목표는 `run-list`에서 옵니다.
-- 이 조회들은 하나가 실패해도 그 정보만 빠지고 봇과 패널은 그대로 보입니다. 15초마다 늘어나는 호출은 `inbox`와 `run-list` 하나씩과, 워커가 일하는 Run마다 둘(`task-list`, `gate-list`)입니다. `inbox`·`run-list`는 봇 읽기와 나란히 돌아서, 봇 셋·Run 하나인 컴퓨터에서 한 번 읽는 시간이 0.5~0.8초에서 0.6~0.8초로 0.1초쯤 늘었습니다.
-- 패널은 `agent.status.changed` 이벤트를 받을 때마다, 그리고 15초마다 워커에 다시 묻습니다.
-- 패널이 열린 뒤 첫 읽기는 둘로 나눠 받습니다. `office.bots`에 `first`를 주면 워커는 `bot list`·`agent list`와 봇마다 `bot chats`·`bot item list`까지 읽고 바로 답합니다. 이때 아직 `worker-show`로 묻지 않은 워커는 제목으로만 찾고, 메일·Run·최근 닫은 일은 비어 있습니다. 같은 읽기의 나머지(`worker-show`, `inbox`, `run-list`, Run마다 `task-list`·`gate-list`, 대기·완료 봇의 최근 닫은 일)는 이어서 `office.rest`가 답합니다. CLI는 처음부터 같이 돌고 같은 결과를 두 번 읽지 않습니다. 플러그인 API에서 워커가 패널에 보내는 방법은 요청의 답과 `orca.panels.post`인데, post는 보내고 끝이라 테스트 하네스에서 순서를 확인하기 어려워 요청 둘로 나눴습니다. 그 뒤 읽기는 한 번에 받습니다. 처음 읽기가 끝난 뒤에야 확인 필요 빠른 확인(3초)과 지난 일 다시 읽기(15초) 타이머를 켭니다.
-- 확인 필요인 봇이 하나라도 있으면 3초마다 `office.needs`로 그 빨간 이유만 다시 봅니다. 확인 필요 항목이 있는 봇마다 `orca bot item list --bot <이름> --status needs_you`, 멈춘 워커·채팅이 있으면 `orca agent list` 하나입니다. 그중 하나라도 풀렸으면(항목이 진행 중·닫힘·미룸으로 바뀜, 에이전트가 `blocked`·`waiting`이 아니거나 사라짐) 곧바로 전체를 다시 읽습니다. 답한 항목이 진행 중으로 바뀔 때는 에이전트 이벤트가 오지 않아서, 이것이 없으면 다음 15초 읽기까지 빨간 표시가 남았습니다. 비용은 빨간 봇이 있는 동안 3초에 CLI 한두 번(이 컴퓨터에서 한 번에 0.15초 안팎)이고, 확인 필요인 봇이 없으면 하지 않습니다.
-- 줄 깜빡임은 봇이 확인 필요가 아니게 되는 읽기에서 바로 멈춥니다. 마우스가 봇 위에 있으면 읽을 때마다 툴팁을 다시 그립니다.
-- 캔버스는 정수 배율로 키웁니다(`image-rendering: pixelated`). 배율은 패널 폭 288px 미만 2, 960px 미만 3, 그 이상 4이고, 방 폭은 `패널 폭 / 배율`이고 96px보다 좁아지지 않습니다. 넓히는 만큼 방도 넓어지고, 책상 쪽(48px)은 그대로이며 늘어난 폭은 모두 오른쪽 하는 일 자리로 갑니다. 워커는 넓어도 10칸까지만 그리고 나머지는 `+N`으로 셉니다. 글자는 배율과 관계없이 12px(이름표 13px)입니다. 한 줄에 봇 하나이고, 봇이 늘면 패널이 세로로 길어져 스크롤됩니다. 요약 줄, 이름표, 하는 일은 캔버스 위에 놓은 HTML입니다.
-
-## 아직 안 되는 것
-
-- 특정 채팅 탭 열기: 플러그인 API로는 채팅 탭을 지정할 수 없어서, 클릭하면 봇의 워크스페이스까지만 엽니다.
-- 메일로만 넘긴 일: 받는 봇이 받은 뒤에는 항목으로 넘긴 경우(`orca bot item add --for bot:<이름>`)만 보입니다. 메일로 넘긴 일은 받기 전까지만 보낸 봇 쪽에 `✉️`로 보입니다.
-- 예약·감시 중(`orca automations`): 실제 데이터가 없어 확인하지 못해 넣지 않았습니다.
-- 멀티플레이, 회의실, 칸반, 3D는 범위 밖입니다.
-
-## 그림
-
-모든 스프라이트는 이 저장소의 `src/sprites.ts`에 코드(픽셀 배열)로 직접 그렸습니다. 외부 에셋은 쓰지 않았습니다. 봇의 프로필 이미지는 실행할 때 이 컴퓨터의 파일에서 읽고, 저장소에는 넣지 않습니다.
-
-## 라이선스
-
-MIT 라이선스입니다. 자세한 내용은 [LICENSE](LICENSE)를 보세요.
+MIT. See [LICENSE](LICENSE). Every sprite is drawn in code in `src/sprites.ts`; no outside art is used.

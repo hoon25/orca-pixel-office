@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=block" />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: #101116; display: flex; gap: 20px; padding: 20px; box-sizing: border-box; font-family: system-ui, sans-serif; color: #e9eaf0;
+    background-image: linear-gradient(#ffffff06 1px, transparent 1px), linear-gradient(90deg, #ffffff06 1px, transparent 1px); background-size: 24px 24px; }
+  iframe { border: 1px solid #34353d; border-radius: 10px; background: #1c1d21; flex: none; box-shadow: 0 12px 40px #0009; }
+  body.bleed { align-items: flex-start; padding-bottom: 0; }
+  #title { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 28px 120px 36px; min-width: 0; }
+  #title h1 { font: 700 76px/0.95 'Pixelify Sans', monospace; margin: 0 0 22px; letter-spacing: 1px; }
+  #title p { font: 500 25px/1.3 'Pixelify Sans', monospace; margin: 0 0 34px; color: #b9bcc8; }
+  #legend { display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: center; font: 500 21px 'Pixelify Sans', monospace; color: #d6d8e0; }
+  #legend i { width: 16px; height: 16px; display: block; }
+</style></head><body>
+<script>
+  const q = new URLSearchParams(location.search)
+  if (q.get('title')) {
+    document.body.classList.add('bleed')
+    const t = document.createElement('div'); t.id = 'title'
+    t.innerHTML = `<h1>Pixel<br>Office</h1><p>${q.get('title')}</p><div id="legend">` +
+      [['#e5484d', 'needs you'], ['#2fa36b', 'working'], ['#8fa0b8', 'done'], ['#4a4d57', 'idle']].map(([c, s]) => `<i style="background:${c}"></i><span>${s}</span>`).join('') + '</div>'
+    document.body.append(t)
+  }
+  // p = theme:width[:scene[:character]] joined by commas
+  for (const spec of q.get('p').split(',')) {
+    const [theme, width, scene = 'main', character = 'pixel'] = spec.split(':')
+    const f = document.createElement('iframe')
+    f.style.width = width + 'px'; f.style.height = (q.get('h') || 758) + 'px'
+    f.src = `panel.html?theme=${theme}&scene=${scene}&character=${character}&lang=${q.get('lang') || 'en'}`
+    document.body.append(f)
+  }
+  // Screen coordinates of a point inside frame i, or of the middle of a selector there.
+  window.at = (i, x, y) => { const r = document.querySelectorAll('iframe')[i].getBoundingClientRect(); return [r.left + x + 1, r.top + y + 1] }
+  window.mid = (i, sel, n = 0) => { const f = document.querySelectorAll('iframe')[i]; const r = f.contentDocument.querySelectorAll(sel)[n].getBoundingClientRect(); return at(i, r.left + r.width / 2, r.top + r.height / 2) }
+</script></body></html>
