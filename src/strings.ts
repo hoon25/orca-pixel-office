@@ -94,6 +94,7 @@ const KO = {
   readError: (why: string) => `봇 상태를 읽지 못했습니다: ${why}`,
   cliMissing: 'Orca CLI(orca)를 찾지 못해 봇 상태를 읽을 수 없습니다. Orca를 최신 버전으로 업데이트하거나, 터미널에서 orca 명령이 실행되는지 확인해 주세요.',
   openFailed: (why: string) => `워크스페이스를 열지 못했습니다: ${why}`,
+  noWorkspace: '이 봇의 워크스페이스를 찾지 못했습니다.',
   saveFailed: (why: string) => `설정을 바꾸지 못했습니다: ${why}`,
   allHidden: "봇을 모두 숨겼습니다. 톱니의 '봇 순서와 숨김'에서 봇마다 다시 보이게 할 수 있습니다.",
 
@@ -204,6 +205,7 @@ const EN: Words = {
   readError: (why) => `Couldn't read the bots: ${why}`,
   cliMissing: "Couldn't find the Orca CLI (orca), so the bots can't be read. Update Orca, or check that the orca command runs in a terminal.",
   openFailed: (why) => `Couldn't open the workspace: ${why}`,
+  noWorkspace: "Couldn't find this bot's workspace.",
   saveFailed: (why) => `Couldn't save the setting: ${why}`,
   allHidden: "All bots are hidden. Bring them back one by one under the gear's 'Bot order & hiding'.",
 

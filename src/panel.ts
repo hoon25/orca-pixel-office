@@ -2,7 +2,7 @@
 // labels each row with the bot's name, profile image, workers and current work, lists every
 // bot's open work under the room, and shows a tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
-import { type Activity, type Bot, type Decision, type HistoryItem, type Item, type Mail, type Run, CLI_MISSING, UNKNOWN_ERROR } from './protocol'
+import { type Activity, type Bot, type Decision, type HistoryItem, type Item, type Mail, type Run, CLI_MISSING, NO_WORKSPACE, UNKNOWN_ERROR } from './protocol'
 import {
   blinkOn,
   botAt,
@@ -1029,7 +1029,7 @@ function showTip(event: MouseEvent): void {
   const bot = bots[index]
   tip.hidden = !bot
   // The same cursor over its name tag, which takes the pointer from the room.
-  canvas.style.cursor = labels.style.cursor = bot?.workspaceId ? 'pointer' : ''
+  canvas.style.cursor = labels.style.cursor = bot ? 'pointer' : ''
   if (!bot) {
     return
   }
@@ -1084,21 +1084,19 @@ function showTip(event: MouseEvent): void {
       ...run.gates.map((gate) => element('div', 'detail', T.decisionGate(gate)))
     )
   }
-  if (bot.workspaceId) {
-    tip.append(element('div', 'hint', T.clickHint))
-  }
+  tip.append(element('div', 'hint', T.clickHint))
   tip.style.top = `${(cellOrigin(index).y + ROW) * scale}px`
 }
 function hideTip(): void {
   pointer = null
   tip.hidden = true
 }
-// The plugin API cannot pick a chat tab, so a click opens the workspace the bot's Home chat is in.
+// The plugin API cannot pick a chat tab, so a click opens the bot's folder workspace, where its chats run.
 function openWorkspace(event: MouseEvent): void {
-  const workspaceId = bots[botUnder(event)]?.workspaceId
-  if (workspaceId) {
-    orca.plugin.request('office.open', { workspaceId }).catch((error) => {
-      note.textContent = T.openFailed(explain(error))
+  const bot = bots[botUnder(event)]
+  if (bot) {
+    orca.plugin.request('office.open', { botId: bot.id }).catch((error) => {
+      note.textContent = explain(error).includes(NO_WORKSPACE) ? T.noWorkspace : T.openFailed(explain(error))
     })
   }
 }

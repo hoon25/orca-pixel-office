@@ -20,7 +20,6 @@ const read = (bot) => ({
   mail: [],
   runs: [],
   avatar: null,
-  workspaceId: null,
   error: null
 })
 

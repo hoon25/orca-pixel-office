@@ -45,8 +45,9 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 
 ## Access it asks for, and what it stores
 
-- **Runs its own code (`trusted-worker`).** Orca has no plugin API for bots yet, so the plugin's worker runs read-only `orca` CLI commands on this computer: `orca bot list`, `bot chats`, `bot item list`, `agent list`, and `orca orchestration worker-show`, `inbox`, `run-list`, `task-list`, `gate-list`. It never changes a bot, an item or an orchestration, and never sends mail. It also reads each bot's `bot.json` and `avatar.png` under `~/.orca/bots/` for the profile pictures; it does not write or delete any file there.
+- **Runs its own code (`trusted-worker`).** Orca has no plugin API for bots yet, so the plugin's worker runs read-only `orca` CLI commands on this computer: `orca bot list`, `bot chats`, `bot item list`, `agent list`, and `orca orchestration worker-show`, `inbox`, `run-list`, `task-list`, `gate-list`. It never changes a bot, an item or an orchestration, and never sends mail. It also reads each bot's `bot.json` and `avatar.png` under `~/.orca/bots/` for the profile pictures and to find the folder a click opens; it does not write or delete any file there.
 - **`agent:read`**: to hear when an agent's status changes and read the bots again right away.
+- **`workspace:read`**: to find a bot's folder workspace (`~/.orca/bots/<folder>`) in Orca's workspace list when you click it. It reads the list only then, and keeps nothing from it.
 - **`workspace:write`**: to open a bot's workspace when you click it. Opening a workspace is the only thing it does with this access.
 - **`settings:own`**: to read and save the plugin's two settings, the theme and the character behind the desk.
 - **`storage:own`**: the plugin keeps three things in its own storage:
@@ -68,7 +69,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 - **Waiting time**: once an item has waited on you for 30 minutes, the name tag says for how long; from 2 hours it turns red.
 - **Orca details**: the questions and reply choices an item asks, what a waiting item waits on, items you snoozed, questions and handovers between bots still unanswered, and the progress of orchestration Runs with their open decision gates.
 - **Recent history**: a fold per bot under the room lists what it closed in the last 7 days, with worker reports and pull requests.
-- **Click a bot** (its character or name tag) to open the workspace of its Home chat.
+- **Click a bot** (its character or name tag) to open its folder workspace (`~/.orca/bots/<folder>`), where its chats run, even if it has never chatted. If Orca lists no such workspace, or cannot open it, the note under the room says why.
 - **Themes** keep every chip and card at a contrast of at least 4.5:1. The "character behind the desk" setting swaps the pixel person for each bot's profile picture.
 - **A gear menu in the panel** changes the theme and the character, and reorders or hides bots. The same two settings are also in Orca's Settings → Plugins → Pixel Office.
 
