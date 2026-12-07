@@ -17,7 +17,7 @@ A bot that needs you while it works shows the ❗ bubble and types at the same t
 
 ## Summary line
 
-Above the room, one line counts the bots per state (zero states are left out; when every bot is idle it says so). Needs you, working and done are chips in the theme's colours. Hidden bots are not counted; a dimmed "Hidden N" follows instead, with an outlined needs-you count when a hidden bot needs you.
+Above the room, one line counts the bots per state (zero states are left out; when every bot is idle it says so). It never wraps: when it is too long for the panel, the read's age shortens first ("Update failed"), then the counts ("Needs 1"), then the idle count goes; hovering the age shows it in full. Needs you, working and done are chips in the theme's colours. Hidden bots are not counted; a dimmed "Hidden N" follows instead, with an outlined needs-you count when a hidden bot needs you.
 
 On the right is when the bots were last read ("just now", "5m ago"). When the last read failed it turns grey and says how old the shown state is; the reason is shown under the room.
 
@@ -74,7 +74,9 @@ Then mail still out, every open item (full title, snooze, wait reason, handed ov
 
 ## The list under the room
 
-Each bot's open work, one line each, with a status chip and the title (cut to one line; hover for all of it). Workers are indented under their item with ↳, marked working or awaiting approval. Then mail still out, other working chats, waiting, planned and snoozed items, and Runs with their pending gates. A bot with nothing open says so. When the list is long only the list scrolls; when the room is taller than the panel, the whole panel scrolls and the list keeps at least 96 px.
+Each bot's open work, one line each, with a status chip and the title (cut to one line; hover for all of it). Workers are indented under their item with ↳, marked working or awaiting approval. Then mail still out, other working chats, waiting, planned and snoozed items, and Runs with their pending gates. A bot with nothing open says so.
+
+The panel itself never scrolls. The room stays in view under the summary line and only the list scrolls; its scrollbar's place is kept free whether or not it shows. When a read redraws the list, the line you were reading stays where it was. Lines that come and go (a chat starting to work, a fold opening) change only the list, never the room.
 
 ## Recent history (7 days)
 
@@ -120,7 +122,8 @@ Themes change the walls, floor, props and desk colours, and the colours of name 
 - Working chats: a chat is working when the `orca agent list` row with its id as `orcaSessionId` is `working`. A stopped worker: `worker-show` gives the dispatch's agent (`structured:<orcaSessionId>`); if that agent is `blocked` or `waiting`, it awaits approval. When Orca does not name the agent, a worker is matched by title only if exactly one agent has it.
 - Closed items for the tooltip are read only for done or idle bots, usually from the first page of 20.
 - Profile pictures: the worker finds each bot's folder through its `bot.json`, cuts the picture to its centre square and shrinks it to 128 px with Node's zlib only (other PNG kinds are sent as they are). The panel stores each picture with the file's modification time and asks again only when it changes.
-- The canvas scales by whole numbers: 2 under 288 px of panel width, 3 under 960 px, 4 above. The room is the panel width divided by the scale, never under 96 px; extra width goes to the card side. Text is 12 px (name tags 13 px) at any scale.
+- The canvas scales by whole numbers, picked from the panel's width and height and the number of bots only (`roomLayout` in `src/scene.ts`); nothing drawn is measured back, so a scrollbar appearing cannot change the scale. The width allows 2 under 288 px, 3 under 960 px, 4 above. Of the height under the summary line, the list keeps 20% (at least 120 px, at most 240 px), and the room takes the largest of those scales at which it fits whole in the rest, 2 at least. From 680 px wide the room stands on the left in 55% of the panel (288–560 px, so never 4) and the list on the right, both full height. When the room is taller than its box even at 2, the room moves inside its box with no scrollbar, and its edges show "▾ 2 below" (with how many of those need you); a click moves one row.
+- The room is its width divided by the scale, never under 96 px; extra width goes to the card side. Text is 12 px (name tags 13 px) at any scale.
 
 ## Files
 

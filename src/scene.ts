@@ -65,6 +65,55 @@ export function scaleFor(panelWidth: number): number {
   return panelWidth < 288 ? 2 : panelWidth < 960 ? 3 : 4
 }
 
+/** How tall the summary line over the room is (screen pixels): always one line. */
+export const HEADER = 28
+/** What the work list under the room keeps of the height under the summary line, at least and at most. */
+const LIST_SHARE = 0.2
+const LIST_MIN = 120
+const LIST_MAX = 240
+/** From this panel width the room sits on the left and the work list on the right (panel.html has the same number). */
+export const TWO_COLUMNS = 680
+
+/**
+ * The largest whole scale the room's width allows at which a room of `botCount` rows is no taller
+ * than `most` screen pixels; 2 when none is.
+ */
+export function fitScale(roomWide: number, most: number, botCount: number): number {
+  let scale = scaleFor(roomWide)
+  while (scale > 2 && roomHeight(botCount) * scale > most) {
+    scale--
+  }
+  return scale
+}
+
+/**
+ * Where the room goes in a panel `frameWidth` by `frameHeight` (screen pixels) with `botCount`
+ * bots. Nothing the panel draws goes in, so nothing it draws (a scrollbar, a longer list) can
+ * change it: `panelWidth` is the room's width and `scale` its scale; `box` is how tall the room's
+ * box is, which scrolls when the room is taller; `floor` is how far down the floor is drawn
+ * (sprite pixels), to the bottom of the room's column when it stands beside the list.
+ */
+export function roomLayout(
+  frameWidth: number,
+  frameHeight: number,
+  botCount: number
+): { two: boolean; panelWidth: number; scale: number; box: number; floor: number } {
+  const two = frameWidth >= TWO_COLUMNS
+  const panelWidth = two ? Math.min(560, Math.max(288, Math.round(frameWidth * 0.55))) : frameWidth
+  const under = Math.max(0, frameHeight - HEADER)
+  const rest = two ? 0 : Math.min(LIST_MAX, Math.max(LIST_MIN, Math.round(under * LIST_SHARE)))
+  // What the room may take: all but the list's share, and never less than the wall and one row at 2x.
+  const most = Math.max(under - rest, Math.min(under, roomHeight(1) * 2))
+  const scale = fitScale(panelWidth, most, botCount)
+  return {
+    two,
+    panelWidth,
+    scale,
+    box: two ? under : Math.min(roomHeight(botCount) * scale, most),
+    floor: Math.max(roomHeight(botCount), two ? Math.floor(under / scale) : 0)
+  }
+}
+
 /**
  * How wide the room is (sprite pixels) for a panel this wide at `scale`: never narrower than the
  * panel, so up to `scale - 1` screen pixels past it, which the panel cuts off.
@@ -226,11 +275,18 @@ export function litRows(bots: readonly Bot[], tick: number, flashing: ReadonlySe
 }
 
 /**
- * Paints the back layer, `width` wide, for `botCount` rows in `theme`: the room, and the floors of
- * the rows in `lit` blinking.
+ * Paints the back layer, `width` wide and `height` tall, for `botCount` rows in `theme`: the room,
+ * and the floors of the rows in `lit` blinking.
  */
-export function drawBack(back: CanvasRenderingContext2D, botCount: number, width: number, lit: readonly number[], theme: Theme): void {
-  drawRoom(back, width, roomHeight(botCount), theme, { ...ROOM, ...theme.colors })
+export function drawBack(
+  back: CanvasRenderingContext2D,
+  botCount: number,
+  width: number,
+  height: number,
+  lit: readonly number[],
+  theme: Theme
+): void {
+  drawRoom(back, width, height, theme, { ...ROOM, ...theme.colors })
   for (const index of lit) {
     rect(back, FLASH, 0, cellOrigin(index).y, width, ROW)
   }

@@ -5,6 +5,7 @@ Only changes people can see are listed. Versions follow [Semantic Versioning](ht
 ## Unreleased
 
 - Clicking a bot's character or name tag always opens its folder workspace (`~/.orca/bots/<folder>`), also for a bot whose Home chat has never run; when Orca lists none or cannot open it, the note under the room says why. The plugin now asks for `workspace:read` to find that workspace.
+- The room no longer flickers between two sizes: its scale now comes only from the panel's width and height and the number of bots, picking the largest that fits the room whole above the list's share. The room stays in view and only the list under it scrolls (from 680 px wide, the list stands to the right); the summary stays one line, the tooltip floats over everything, and a redraw keeps the list where you were reading. A room still too tall at 2x moves inside its box, with "▾ N below" on its edge.
 
 ## 1.0.0
 

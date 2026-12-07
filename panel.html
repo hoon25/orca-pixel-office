@@ -4,20 +4,46 @@
     <meta charset="utf-8" />
     <style>
       /* Orca injects its colors as --orca-* variables; the room keeps its own palette, per theme. */
+      /* The page itself never scrolls, so no scrollbar can take width from the room. */
+      html,
       body {
-        /* No padding: the panel scales the room to the body's full width. */
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        /* No padding: the panel scales the room to its full width. */
         margin: 0;
-        /* The panel's height: the room keeps its own, and the work list below takes the rest and scrolls. */
-        display: flex;
-        flex-direction: column;
-        height: 100vh;
+        /*
+         * The one-line summary on top, the room under it at the size the panel picks from its own
+         * width and height, then the work list, which takes the rest and is the only part that scrolls.
+         */
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 28px auto auto auto minmax(0, 1fr);
+        grid-template-areas: 'summary' 'room' 'note' 'empty' 'list';
         font: 12px system-ui, sans-serif;
         color: var(--orca-foreground, #ddd);
         background: var(--orca-background, transparent);
       }
+      /* From 680px wide (TWO_COLUMNS in src/scene.ts) the room stands left, as wide as the panel says, and the list right. */
+      @media (min-width: 680px) {
+        body {
+          grid-template-columns: var(--room-col, 55%) minmax(0, 1fr);
+          grid-template-rows: 28px auto auto minmax(0, 1fr);
+          grid-template-areas: 'summary summary' 'room note' 'room empty' 'room list';
+        }
+        #tasks {
+          border-top: 0;
+          border-left: 1px solid var(--orca-border, #555);
+        }
+      }
       /* The status counts on the left; when the bots were last read and the settings gear on the right. */
+      /* Always one line: the counts get shorter words instead of wrapping (see renderSummary). */
       #summary {
+        grid-area: summary;
         position: relative;
+        box-sizing: border-box;
+        height: 28px;
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
@@ -25,13 +51,17 @@
         padding: 4px 8px;
       }
       #counts {
+        flex: 1 1 auto;
+        min-width: 0;
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
         gap: 0 6px;
+        overflow: hidden;
+        white-space: nowrap;
       }
-      /* Each line of counts is 20px, its chips and words in the middle, as '방금' and the gear are. */
+      /* The line of counts is 20px, its chips and words in the middle, as '방금' and the gear are. */
       #counts > * {
+        flex: none;
         margin-block: 2px;
         line-height: 16px;
       }
@@ -47,7 +77,6 @@
       #updated.failed {
         color: var(--orca-muted-foreground, #999);
       }
-      /* Stays on the first line of counts when they wrap. */
       #status {
         flex: none;
         display: flex;
@@ -276,6 +305,7 @@
         outline-offset: 1px;
       }
       #empty {
+        grid-area: empty;
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -310,6 +340,58 @@
         box-sizing: border-box;
         border: 1px solid var(--orca-border, #ffffff55);
         border-radius: 2px;
+      }
+      /*
+       * The room's box: as tall as the room, or as the panel gives it (see roomLayout in
+       * src/scene.ts). A taller room moves inside it with no scrollbar, so nothing here takes width;
+       * the marks on its edges say how many bots are out of sight.
+       */
+      #roomarea {
+        grid-area: room;
+        position: relative;
+        min-height: 0;
+      }
+      #roomwrap {
+        overflow-x: hidden;
+        overflow-y: auto;
+        scrollbar-width: none;
+        overscroll-behavior: contain;
+      }
+      #roomwrap::-webkit-scrollbar {
+        display: none;
+      }
+      .edge {
+        position: absolute;
+        left: 50%;
+        z-index: 3;
+        transform: translateX(-50%);
+        padding: 1px 9px;
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        font: 600 11px/16px system-ui, sans-serif;
+        white-space: nowrap;
+        color: var(--card-fg);
+        background: var(--card-bg);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+        cursor: pointer;
+      }
+      .edge.needs {
+        border-color: var(--needs-bg);
+        color: var(--needs-fg);
+        background: var(--needs-bg);
+      }
+      .edge[hidden] {
+        display: none;
+      }
+      .edge:focus-visible {
+        outline: 2px solid var(--orca-ring, #7fb8ff);
+        outline-offset: 1px;
+      }
+      #up {
+        top: 4px;
+      }
+      #down {
+        bottom: 4px;
       }
       /* Text stays 12px at any scale; the room's extra width goes to the work lines instead. */
       /* As wide as the panel: the room is drawn up to 3px wider and its right end is cut off, so no gap shows at the sides. */
@@ -540,11 +622,13 @@
         color: var(--card-fg);
         background: var(--card-bg);
       }
-      /* The tooltip in the theme's card colors. */
+      /* The tooltip in the theme's card colors, over everything and outside the boxes that scroll; the panel places it. */
       #tip {
-        position: absolute;
-        left: 4px;
-        right: 4px;
+        position: fixed;
+        z-index: 30;
+        box-sizing: border-box;
+        max-height: calc(100vh - 36px);
+        overflow: hidden;
         padding: 6px 8px;
         border: 1px solid var(--card-border);
         border-radius: 6px;
@@ -608,17 +692,23 @@
         margin-top: 4px;
       }
       #note {
+        grid-area: note;
         margin: 8px;
         color: var(--orca-muted-foreground, #999);
       }
       #note:empty {
         display: none;
       }
-      /* Every bot's open work under the room, in Orca's colors so it reads the same in every room theme. */
+      /*
+       * Every bot's open work under the room, in Orca's colors so it reads the same in every room
+       * theme. The only part that scrolls; its scrollbar's place is kept free with or without one.
+       */
       #tasks {
-        flex: 1 1 auto;
-        min-height: 96px;
+        grid-area: list;
+        min-height: 0;
         overflow-y: auto;
+        scrollbar-gutter: stable;
+        overscroll-behavior: contain;
         margin-top: 4px;
         padding: 0 8px 8px;
         border-top: 1px solid var(--orca-border, #555);
@@ -724,16 +814,22 @@
       </span>
       <div id="menu" role="menu" hidden></div>
     </div>
-    <div id="office">
-      <canvas id="room"></canvas>
-      <div id="portraits"></div>
-      <canvas id="desks"></canvas>
-      <div id="labels"></div>
-      <div id="tip" hidden></div>
+    <div id="roomarea">
+      <div id="roomwrap">
+        <div id="office">
+          <canvas id="room"></canvas>
+          <div id="portraits"></div>
+          <canvas id="desks"></canvas>
+          <div id="labels"></div>
+        </div>
+      </div>
+      <button id="up" class="edge" type="button" hidden></button>
+      <button id="down" class="edge" type="button" hidden></button>
     </div>
     <p id="note"></p>
     <div id="empty" hidden></div>
     <div id="tasks"></div>
+    <div id="tip" hidden></div>
     <script type="module" src="src/panel.ts"></script>
   </body>
 </html>
