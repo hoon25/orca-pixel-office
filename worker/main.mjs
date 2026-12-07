@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { shrinkPng } from './shrink.mjs'
 
@@ -63,6 +63,24 @@ async function avatarFiles() {
     }
   }
   return files
+}
+
+/** What `office.open` fails with when Orca lists no folder workspace for the bot: `NO_WORKSPACE` in src/protocol.ts. */
+const NO_WORKSPACE = 'no-workspace'
+
+/**
+ * The id `workspace.open` takes for a bot's folder workspace (~/.orca/bots/<folder>), the one its
+ * chats run in; null when the bot has no folder or Orca lists no folder workspace for it.
+ * @param {import('orca/worker').OrcaWorkerApi} orca
+ * @param {string} botId
+ */
+async function botWorkspace(orca, botId) {
+  const avatar = (await avatarFiles()).get(botId)
+  if (!avatar) {
+    return null
+  }
+  const { workspaces } = await orca.host.call('workspace.list', {})
+  return workspaces.find((row) => row.kind === 'folder' && resolve(row.path) === dirname(avatar))?.id ?? null
 }
 
 /** @param {string[]} args */
@@ -379,7 +397,6 @@ function unreadable(bot, error) {
     mail: [],
     runs: [],
     avatar: null,
-    workspaceId: null,
     error: gist(error instanceof Error ? error.message : String(error), CHAT_TEXT_MAX) || 'unknown'
   }
 }
@@ -576,7 +593,6 @@ async function readBot(fetched, agents, quick) {
   // A chat's id is the Orca session id `orca agent list` gives its agent.
   const chatIds = new Set(chats.map((chat) => chat.id))
   const own = agents.filter((agent) => chatIds.has(agent.orcaSessionId))
-  const home = chats.find((chat) => chat.home)
   const links = items.flatMap(workingLinks)
   const infos = await Promise.all(links.map((link) => (quick ? knownDispatch(link) : dispatchInfo(link))))
   const workers = new Map(links.map((link, i) => [link.ref, workerAgent(link, agents, infos[i])]))
@@ -636,8 +652,6 @@ async function readBot(fetched, agents, quick) {
         said: gist(chat.lastSaid, CHAT_TEXT_MAX)
       })),
     avatar,
-    // For a bot's folder workspace this id is also the one `workspace.open` takes.
-    workspaceId: own.find((agent) => agent.orcaSessionId === home?.id)?.worktreeId ?? null,
     error: null,
     // Filled in once every bot is read.
     mail: [],
@@ -681,7 +695,11 @@ export default function activate(orca) {
     return { dataUrl: `data:image/png;base64,${image.toString('base64')}` }
   })
   orca.panels.handle('office.history', async ({ bot }) => ({ items: await history(bot) }))
-  orca.panels.handle('office.open', ({ workspaceId }) =>
-    orca.host.call('workspace.open', { workspaceId })
-  )
+  orca.panels.handle('office.open', async ({ botId }) => {
+    const workspaceId = await botWorkspace(orca, botId)
+    if (!workspaceId) {
+      throw new Error(NO_WORKSPACE)
+    }
+    return orca.host.call('workspace.open', { workspaceId })
+  })
 }

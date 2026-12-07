@@ -312,6 +312,13 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       const event = { offsetX: 10 * 3, offsetY: (24 + index * 52 + 20) * 3 }
       desks.listeners.pointermove(event)
     },
+    /** Clicks bot number `index`'s character and waits for what it started. */
+    async clickBot(index) {
+      desks.listeners.click({ offsetX: 10 * 3, offsetY: (24 + index * 52 + 20) * 3 })
+      await settle()
+    },
+    /** The mock Orca host the worker calls (`respond`, `callsOf`). */
+    host: host.host,
     /** The summary line, the tooltip (when shown) and the list under the room. */
     text() {
       return {

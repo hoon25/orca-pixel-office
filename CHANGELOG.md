@@ -2,6 +2,10 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
+## Unreleased
+
+- Clicking a bot's character or name tag always opens its folder workspace (`~/.orca/bots/<folder>`), also for a bot whose Home chat has never run; when Orca lists none or cannot open it, the note under the room says why. The plugin now asks for `workspace:read` to find that workspace.
+
 ## 1.0.0
 
 The first public version.

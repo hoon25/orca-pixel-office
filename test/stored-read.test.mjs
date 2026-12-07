@@ -20,7 +20,6 @@ const before = {
   mail: [],
   runs: [],
   avatar: null,
-  workspaceId: null,
   error: null
 }
 

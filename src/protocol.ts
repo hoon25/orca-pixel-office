@@ -117,8 +117,6 @@ export type Bot = {
   runs: Run[]
   /** Changes when the bot's profile image does; null when it has none. */
   avatar: number | null
-  /** The workspace the bot's Home chat is in, for `office.open`; null when Orca lists no agent for it. */
-  workspaceId: string | null
   /** Why the bot's chats and items could not be read; null when they were. Then only the name is real. */
   error: string | null
 }
@@ -128,6 +126,9 @@ export const UNKNOWN_ERROR = 'unknown'
 
 /** The error a read fails with when the worker finds no `orca` CLI to run. */
 export const CLI_MISSING = 'cli-missing'
+
+/** The error `office.open` fails with when Orca lists no folder workspace for the bot's folder. */
+export const NO_WORKSPACE = 'no-workspace'
 
 declare module 'orca' {
   interface PluginRequests {
@@ -150,8 +151,11 @@ declare module 'orca' {
      * when larger. One per request: a worker answer holds 1 MiB.
      */
     'office.avatar': { input: { botId: string }; output: { dataUrl: string } }
-    /** Shows a workspace in Orca, as clicking it in the sidebar does. */
-    'office.open': { input: { workspaceId: string }; output: { opened: true } }
+    /**
+     * Shows a bot's folder workspace (~/.orca/bots/<folder>) in Orca, as clicking it in the
+     * sidebar does; fails with `NO_WORKSPACE` when Orca lists none for the bot.
+     */
+    'office.open': { input: { botId: string }; output: { opened: true } }
     /** What one bot, by name, closed in the last seven days, closed last first. Read only when its '지난 일' opens. */
     'office.history': { input: { bot: string }; output: { items: HistoryItem[] } }
   }

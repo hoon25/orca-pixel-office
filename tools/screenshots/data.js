@@ -32,7 +32,7 @@ window.DEMO = (lang, scene) => {
   const base = (i, over) => ({
     id: `bot-${i}`, name: T.names[i], activity: 'idle', needsYou: false, needsSince: null, snoozed: 0,
     lastActivityAt: now - 5 * min, lastClosed: null, lastSaid: '', items: [], chats: [], mail: [], runs: [],
-    avatar: null, workspaceId: `ws-${i}`, error: null, ...over
+    avatar: null, error: null, ...over
   })
   const item = (title, status, over) => ({ title, status, ask: null, wait: null, snoozedUntil: null, from: null, workers: [], prs: [], ...over })
   const bots = [

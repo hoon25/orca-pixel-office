@@ -33,7 +33,6 @@ export function storedBot(name = BOT.name) {
     mail: [],
     runs: [],
     avatar: null,
-    workspaceId: null,
     error: null
   }
 }
