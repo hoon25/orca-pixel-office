@@ -13,7 +13,7 @@ test('calm steps paint the bots but not the room', async () => {
   assert.ok(panel.byId.desks.calls.length > 0)
 
   // A resize clears the canvas, so the room is painted again.
-  document.body.clientWidth = 1000
+  window.innerWidth = 1000
   await panel.dispatch('resize', {})
   assert.ok(panel.room.calls.length > 0)
 })

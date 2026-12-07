@@ -20,6 +20,7 @@ class FakeElement {
     this.hidden = false
     this.offsetTop = 0
     this.offsetHeight = 0
+    this.scrollTop = 0
     this.listeners = {}
     this.attributes = {}
     this.calls = []
@@ -147,7 +148,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     }
   }
 
-  const ids = ['office', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty']
+  const ids = ['office', 'roomwrap', 'up', 'down', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty']
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
   byId.menu.hidden = true
   byId.gear = new FakeElement('button')
@@ -159,7 +160,6 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     getElementById: (id) => byId[id],
     querySelector: () => null,
     createElement: (tag) => new FakeElement(tag),
-    body: { clientWidth: 400 },
     activeElement: null,
     documentElement: { style: { setProperty() {} } },
     hidden: false,
@@ -169,7 +169,10 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
   }
   const documentListeners = {}
   const windowListeners = {}
+  // The panel's frame: the room is sized from this and the number of bots only.
   globalThis.window = {
+    innerWidth: 400,
+    innerHeight: 1000,
     addEventListener: (event, handler) => {
       windowListeners[event] = handler
     }

@@ -22,6 +22,9 @@ const KO = {
   handedTo: (to: string) => `${to}에게 넘김 · 아직 안 받음`,
   gates: (count: number) => `게이트 ${count}`,
   recommended: ' (추천)',
+  /** The marks on the room's box when the room is taller than it: how many bots are out of sight. */
+  above: (count: number) => `▴ 위 ${count}`,
+  below: (count: number) => `▾ 아래 ${count}`,
 
   // The list under the room.
   snoozed: '💤 미룸',
@@ -53,6 +56,9 @@ const KO = {
 
   // The summary line on top.
   needsCount: (count: number) => `확인 필요 ${count}`,
+  /** The counts' shorter words, for when the summary line is full. */
+  needsShort: (count: number) => `확인 ${count}`,
+  workingShort: '작업',
   idleCount: (count: number) => `대기 ${count}`,
   allIdle: '모두 대기 중',
   unreadCount: (count: number) => `못 읽음 ${count}`,
@@ -137,6 +143,8 @@ const EN: Words = {
   handedTo: (to) => `Handed to ${to} · not picked up`,
   gates: (count) => `${count} ${count === 1 ? 'gate' : 'gates'}`,
   recommended: ' (recommended)',
+  above: (count) => `▴ ${count} above`,
+  below: (count) => `▾ ${count} below`,
 
   snoozed: '💤 Snoozed',
   question: 'Question',
@@ -166,6 +174,8 @@ const EN: Words = {
   linkFailed: (why) => `Couldn't open the link: ${why}`,
 
   needsCount: (count) => `Needs you ${count}`,
+  needsShort: (count) => `Needs ${count}`,
+  workingShort: 'Working',
   idleCount: (count) => `Idle ${count}`,
   allIdle: 'All idle',
   unreadCount: (count) => `No data ${count}`,

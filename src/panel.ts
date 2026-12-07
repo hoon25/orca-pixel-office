@@ -10,15 +10,15 @@ import {
   cellOrigin,
   drawBack,
   drawFront,
+  HEADER,
   LABEL_Y,
   litRows,
   PORTRAIT,
   PORTRAIT_X,
   PORTRAIT_Y,
-  roomHeight,
+  roomLayout,
   roomWidth,
   ROW,
-  scaleFor,
   shownWorkers,
   WORK_X,
   WORKER_ALERT_RISE,
@@ -71,6 +71,10 @@ const AVATAR_KEY = 'avatar:'
 const EDGE = 8
 
 const office = document.getElementById('office') as HTMLElement
+/** The room's box under the summary line: it scrolls, with no scrollbar, only when the room is taller; then the marks on its edges count the bots out of sight. */
+const roomwrap = document.getElementById('roomwrap') as HTMLElement
+const up = document.getElementById('up') as HTMLButtonElement
+const down = document.getElementById('down') as HTMLButtonElement
 /** The room at the back, the bots' profile images over it, the bots and their desks in front. */
 const room = document.getElementById('room') as HTMLCanvasElement
 const portraits = document.getElementById('portraits') as HTMLElement
@@ -106,6 +110,8 @@ let scale = 1
 let panelWidth = 288
 /** How wide the room is, in sprite pixels: as wide as the panel, within limits. */
 let width = 96
+/** How tall the room is drawn, in sprite pixels: its rows, or down to the bottom of its column. */
+let tall = 0
 let tick = 0
 /** The room's looks, from the `theme` setting. */
 let theme = themeFor(null)
@@ -368,7 +374,7 @@ function runLines(run: Run): HTMLElement[] {
  * in without an item, the items waiting or planned, then the Runs its workers belong to. Each
  * bot ends with its '지난 일', folded.
  */
-function renderTasks(): void {
+function drawTasks(): void {
   tasks.replaceChildren(
     ...bots.map((bot) => {
       const group = element('div', 'group')
@@ -405,6 +411,59 @@ function renderTasks(): void {
       return group
     })
   )
+}
+
+/** Draws the list again without moving what is being read: see `keepView`. */
+function renderTasks(): void {
+  keepView(() => {
+    drawTasks()
+    for (const [index, group] of [...tasks.children].entries()) {
+      keyLines(group as HTMLElement, bots[index].id)
+    }
+  })
+}
+
+/**
+ * Gives the bot's name and each line of its group a key that the same line has at the next read:
+ * the bot's id and the line's words, counted when two lines say the same.
+ */
+function keyLines(group: HTMLElement, botId: string): void {
+  const name = group.querySelector<HTMLElement>('.group-name')
+  if (name) {
+    name.dataset.key = botId
+  }
+  const seen = new Map<string, number>()
+  for (const line of group.querySelectorAll<HTMLElement>('li')) {
+    const text = line.textContent ?? ''
+    const count = seen.get(text) ?? 0
+    seen.set(text, count + 1)
+    line.dataset.key = `${botId}|${text}|${count}`
+  }
+}
+
+/**
+ * Redraws the list without moving what the person reads: the first line in view keeps its
+ * distance from the list's top. The browser's own scroll anchoring cannot do this, since every
+ * line is replaced. Only the list scrolls, so this changes nothing outside it.
+ */
+function keepView(render: () => void): void {
+  let anchor: { key: string; offset: number } | null = null
+  if (tasks.scrollTop > 0) {
+    const top = tasks.getBoundingClientRect().top
+    for (const line of tasks.querySelectorAll<HTMLElement>('[data-key]')) {
+      const at = line.getBoundingClientRect()
+      if (at.bottom > top) {
+        anchor = { key: line.dataset.key ?? '', offset: at.top - top }
+        break
+      }
+    }
+  }
+  render()
+  const key = anchor?.key
+  const line = anchor && [...tasks.querySelectorAll<HTMLElement>('[data-key]')].find((one) => one.dataset.key === key)
+  if (anchor && line) {
+    tasks.scrollTop += line.getBoundingClientRect().top - tasks.getBoundingClientRect().top - anchor.offset
+  }
 }
 
 /**
@@ -532,6 +591,26 @@ function rereadHistories(): void {
   }
 }
 
+/**
+ * How far the summary line is shortened to stay one line: 0 not at all, 1 the read's age, 2 the
+ * counts too (`확인 필요 1` → `확인 1`), 3 without the idle count.
+ */
+let tight = 0
+/** The read's age the summary line was last fitted with; it is fitted again when that changes. */
+let fittedAge = ''
+
+/** The summary line, shortened step by step until it fits on one line. */
+function renderSummary(): void {
+  fittedAge = readAge().full
+  for (tight = 0; ; tight++) {
+    renderCounts()
+    renderClock()
+    if (tight === 3 || !(counts.scrollWidth > counts.clientWidth)) {
+      return
+    }
+  }
+}
+
 /** The line on top: how many bots are in each status, as the tooltips name them. */
 function renderCounts(): void {
   const tally = { needs: 0, working: 0, done: 0, idle: 0, unread: 0 }
@@ -539,18 +618,19 @@ function renderCounts(): void {
     tally[bot.error ? 'unread' : bot.needsYou ? 'needs' : bot.activity === 'working' ? 'working' : bot.activity]++
   }
   const parts: HTMLElement[] = []
+  const short = tight >= 2
   if (tally.needs > 0) {
-    parts.push(element('span', 'chip needs st-needs', T.needsCount(tally.needs)))
+    parts.push(element('span', 'chip needs st-needs', (short ? T.needsShort : T.needsCount)(tally.needs)))
   }
   for (const [count, text, chip] of [
-    [tally.working, T.activity.working, 'st-working'],
+    [tally.working, short ? T.workingShort : T.activity.working, 'st-working'],
     [tally.done, T.activity.done, 'st-done']
   ] as const) {
     if (count > 0) {
       parts.push(element('span', `chip ${chip}`, `${text} ${count}`))
     }
   }
-  if (tally.idle > 0) {
+  if (tally.idle > 0 && tight < 3) {
     parts.push(element('span', '', T.idleCount(tally.idle)))
   }
   const hidden = hiddenBots().length
@@ -567,7 +647,7 @@ function renderCounts(): void {
     shown.title = T.showHidden
     const needs = hiddenNeeds().length
     if (needs > 0) {
-      shown.append(element('span', 'chip st-approval', T.needsCount(needs)))
+      shown.append(element('span', 'chip st-approval', (short ? T.needsShort : T.needsCount)(needs)))
     }
     shown.addEventListener('click', () => {
       openMenu(true)
@@ -578,6 +658,14 @@ function renderCounts(): void {
   counts.replaceChildren(...parts)
 }
 
+/** How old the shown state is, in full and shortened: a failed or stored read then says only that. */
+function readAge(): { full: string; short: string } {
+  const age = readAt === null ? null : Math.floor((Date.now() - readAt) / MINUTE)
+  const ago = age === null ? '' : age < 1 ? T.justNow : T.minutesAgo(age)
+  const full = failed ? (age === null ? T.readFailed : T.readFailedAgo(ago)) : stored ? T.storedAgo(ago) : ago
+  return { full, short: failed ? T.readFailed : ago }
+}
+
 /** Runs every animation step: the age of the last read, and the needs-you count's blink. */
 function renderClock(): void {
   const now = Date.now()
@@ -586,23 +674,35 @@ function renderClock(): void {
       flashUntil.delete(id)
     }
   }
-  const age = readAt === null ? null : Math.floor((now - readAt) / MINUTE)
-  const ago = age === null ? '' : age < 1 ? T.justNow : T.minutesAgo(age)
-  updated.textContent = failed ? (age === null ? T.readFailed : T.readFailedAgo(ago)) : stored ? T.storedAgo(ago) : ago
+  const age = readAge()
+  if (age.full !== fittedAge) {
+    renderSummary()
+    return
+  }
+  updated.textContent = tight >= 1 ? age.short : age.full
+  updated.title = age.full
   updated.classList.toggle('failed', failed)
   counts.querySelector('.needs')?.classList.toggle('dim', flashUntil.size > 0 && !blinkOn(tick))
 }
 
+/**
+ * Sizes the room from the panel's own size and the number of bots only. Nothing drawn is measured
+ * back: a scrollbar coming or going in the list, or a longer list, cannot change the room's scale.
+ */
 function layout(): void {
-  const height = roomHeight(bots.length)
-  panelWidth = document.body.clientWidth
-  scale = scaleFor(panelWidth)
+  const placed = roomLayout(window.innerWidth, window.innerHeight, bots.length)
+  panelWidth = placed.panelWidth
+  scale = placed.scale
   width = roomWidth(panelWidth, scale)
+  tall = placed.floor
   for (const layer of [room, canvas]) {
     layer.width = width
-    layer.height = height
+    layer.height = tall
     layer.style.width = `${width * scale}px`
   }
+  // From TWO_COLUMNS wide, panel.html puts the room in a column this wide, left of the list.
+  document.documentElement.style.setProperty('--room-col', `${panelWidth}px`)
+  roomwrap.style.height = `${placed.box}px`
   // Sizing a canvas clears it.
   roomDrawn = null
   // The room fills the panel; the 1-3px it is drawn past the right edge are cut off, its corners kept round.
@@ -614,9 +714,10 @@ function layout(): void {
   labels.replaceChildren(...bots.flatMap(rowLabels))
   fitNames()
   fitTitles()
-  renderCounts()
+  renderSummary()
   renderTasks()
   draw()
+  updateEdges()
 }
 
 /**
@@ -683,7 +784,7 @@ function draw(): void {
   const lit = litRows(bots, tick, flashing)
   const shown = { theme, rows: bots.length, width, lit: lit.join(' ') }
   if (!roomDrawn || (Object.keys(shown) as (keyof typeof shown)[]).some((key) => shown[key] !== roomDrawn?.[key])) {
-    drawBack(roomCtx, bots.length, width, lit, theme)
+    drawBack(roomCtx, bots.length, width, tall, lit, theme)
     roomDrawn = shown
   }
   drawFront(ctx, bots, width, tick, flashing, theme, (bot) => portrait(bot) !== null)
@@ -1085,7 +1186,15 @@ function showTip(event: MouseEvent): void {
     )
   }
   tip.append(element('div', 'hint', T.clickHint))
-  tip.style.top = `${(cellOrigin(index).y + ROW) * scale}px`
+  // Over everything, outside the boxes that scroll: under the bot's row, or over it where the
+  // panel ends first. The room's box starts right under the summary line, at the panel's left.
+  const rowTop = HEADER + cellOrigin(index).y * scale - roomwrap.scrollTop
+  const below = rowTop + ROW * scale
+  tip.style.left = '4px'
+  tip.style.width = `${panelWidth - 8}px`
+  const high = tip.offsetHeight
+  const end = window.innerHeight - 4
+  tip.style.top = `${below + high <= end ? below : rowTop - high >= HEADER ? rowTop - high : Math.max(HEADER, end - high)}px`
 }
 function hideTip(): void {
   pointer = null
@@ -1112,6 +1221,32 @@ function overRoom(event: MouseEvent): MouseEvent {
 labels.addEventListener('pointermove', (event) => showTip(overRoom(event as MouseEvent)))
 labels.addEventListener('pointerleave', hideTip)
 labels.addEventListener('click', (event) => openWorkspace(overRoom(event as MouseEvent)))
+
+/**
+ * When the room is taller than its box, the box's edges count the bots whose row is cut off there,
+ * with those that need their owner; a click moves one row that way. A bot counts once its bubble
+ * (the row's top quarter) or its name tag (the bottom fifth) is out of sight.
+ */
+function updateEdges(): void {
+  const top = roomwrap.scrollTop
+  const view = roomwrap.clientHeight
+  const row = ROW * scale
+  const rowTop = (index: number) => cellOrigin(index).y * scale
+  const mark = (button: HTMLElement, words: (count: number) => string, out: Bot[]) => {
+    const calls = out.filter((bot) => bot.needsYou).length
+    button.hidden = out.length === 0
+    button.textContent = `${words(out.length)}${calls > 0 ? ` · ${T.needsCount(calls)}` : ''}`
+    button.classList.toggle('needs', calls > 0)
+  }
+  mark(up, T.above, bots.filter((_, index) => top - rowTop(index) > row * 0.25))
+  mark(down, T.below, bots.filter((_, index) => rowTop(index) + row - top - view > row * 0.2))
+}
+roomwrap.addEventListener('scroll', () => {
+  updateEdges()
+  hideTip()
+})
+up.addEventListener('click', () => roomwrap.scrollBy({ top: -ROW * scale, behavior: 'smooth' }))
+down.addEventListener('click', () => roomwrap.scrollBy({ top: ROW * scale, behavior: 'smooth' }))
 
 /** The panel's timers while it is shown; none while it is hidden. */
 let timers: ReturnType<typeof setInterval>[] = []
