@@ -18,9 +18,11 @@ test('links are built from a UUID and a positive number only, for each OS’s op
     assert.equal(orcaLink(botId, 1), null, `bot ${String(botId)}`)
   }
   const url = `orca://bot/${A}?botItem=7`
-  assert.deepEqual(opener(url, 'darwin'), ['open', [url]])
+  // By full path on macOS and Windows; Linux keeps xdg-open in different places, so PATH finds it.
+  assert.deepEqual(opener(url, 'darwin'), ['/usr/bin/open', [url]])
   assert.deepEqual(opener(url, 'linux'), ['xdg-open', [url]])
-  assert.deepEqual(opener(url, 'win32'), ['rundll32.exe', ['url.dll,FileProtocolHandler', url]])
+  assert.deepEqual(opener(url, 'win32', { SystemRoot: 'D:\\WIN' }), ['D:\\WIN\\System32\\rundll32.exe', ['url.dll,FileProtocolHandler', url]])
+  assert.deepEqual(opener(url, 'win32', {}), ['C:\\Windows\\System32\\rundll32.exe', ['url.dll,FileProtocolHandler', url]])
 })
 
 test('a request with a bad id or number runs nothing; what will not open falls back to the workspace', async () => {

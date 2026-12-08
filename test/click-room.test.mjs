@@ -40,7 +40,7 @@ test('the room and its cards open items, PRs, the handing bot’s item and the s
   assert.equal(find(labels, 'chat', 'Tidy the release notes').length, 1)
 
   // The handover chip: Desk B's item 3, the one Desk A's item 8 was handed over for.
-  const [from] = find(labels, 'from', 'Desk B에게서 1건')
+  const [from] = find(labels, 'from', 'Desk B에게서 3건')
   await panel.click(from)
   assert.equal(opened(panel).at(-1), `open orca://bot/${B}?botItem=3`)
 

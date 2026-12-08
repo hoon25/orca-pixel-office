@@ -114,18 +114,24 @@ export function orcaLink(botId, item) {
  * would: no shell, the link one argument. The plugin host API opens only http, https and mailto.
  * @param {string} url
  * @param {string} os what `os.platform()` says
+ * @param {Record<string, string | undefined>} env where Windows is installed (`SystemRoot`)
  * @returns {[string, string[]]}
  */
-export function opener(url, os = platform()) {
+export function opener(url, os = platform(), env = process.env) {
+  // By full path where the OS keeps it in one place, so a program of the same name earlier on PATH is not run.
   if (os === 'darwin') {
-    return ['open', [url]]
+    return ['/usr/bin/open', [url]]
   }
   // What `start` does, without cmd.exe: cmd would read the link as a command line.
   if (os === 'win32') {
-    return ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+    return [`${env.SystemRoot || 'C:\\Windows'}\\System32\\rundll32.exe`, ['url.dll,FileProtocolHandler', url]]
   }
+  // xdg-open lives in different folders on different distributions, so PATH finds it.
   return ['xdg-open', [url]]
 }
+
+/** The opener `openLink` runs; the tests point it at a stand-in that runs nothing. */
+export const openWith = { opener }
 
 /**
  * Opens a bot's home, or one of its items, in Orca; fails with `BAD_TARGET` before running
@@ -138,7 +144,7 @@ async function openLink(botId, item) {
   if (!url) {
     throw new Error(BAD_TARGET)
   }
-  const [command, args] = opener(url)
+  const [command, args] = openWith.opener(url)
   try {
     await run(command, args, { timeout: CLI_TIMEOUT_MS, killSignal: 'SIGKILL' })
   } catch (error) {
@@ -340,7 +346,8 @@ function itemOf(item, botId, workers, chats, now) {
     }
   }
   const handed = item.madeBy && item.madeBy.botId !== botId
-  // The chat the item was made in. One `orca bot chats` does not list is closed (an earlier Home Chat).
+  // The chat the item was made in. One `orca bot chats` does not list for this bot may be another
+  // bot's (an item made with `--for bot:`): `closedElsewhere` decides once every bot is read.
   const chat = typeof item.chat?.id === 'string' ? item.chat.id : null
   return {
     number: itemNumber(item.number),
@@ -538,7 +545,7 @@ function unreadable(bot, error) {
  * A bot as read, with the addresses agent mail reaches it at: its chats, and the Runs its working
  * workers belong to (mail to `run:<id>` goes to that Run's coordinator); and what makes it need
  * its owner: its stopped workers' and chats' session ids, its `needs_you` items' uids.
- * @typedef {{ bot: import('../src/protocol').Bot, chatIds: string[], runIds: string[], stuckIds?: string[], needUids?: string[] }} Read
+ * @typedef {{ bot: import('../src/protocol').Bot, chatIds: string[], runIds: string[], stuckIds?: string[], needUids?: string[], elsewhere?: [import('../src/protocol').Item, string][] }} Read
  */
 
 /**
@@ -584,6 +591,7 @@ async function botsOf({ agents, fetched, extras }, quick) {
         : readBot(one, agents, quick).catch((error) => ({ bot: unreadable(one.bot, error), chatIds: [], runIds: [] }))
     )
   )
+  closedElsewhere(read)
   if (!quick) {
     const [messages, objectives] = await extras
     addMail(read, messages)
@@ -594,6 +602,22 @@ async function botsOf({ agents, fetched, extras }, quick) {
     }
   }
   return read.map(({ bot }) => bot)
+}
+
+/**
+ * An open item made in a chat its own bot does not list is closed only when no bot lists that
+ * chat, which may be another bot's. Uses the chats every bot's read already has. A chat that is
+ * not a bot chat's id (a handed-over item can carry `run:<id>`) is not one `orca bot chats`
+ * lists, and Orca opens such an item with its bot's Home Chat, so it is not called closed; nor
+ * is any while a bot could not be read, its chats unknown.
+ * @param {Read[]} read
+ */
+function closedElsewhere(read) {
+  const open = new Set(read.flatMap(({ chatIds }) => chatIds))
+  const unknown = read.some(({ bot }) => bot.error !== null)
+  for (const [item, chat] of read.flatMap(({ elsewhere }) => elsewhere ?? [])) {
+    item.chatClosed = !unknown && UUID.test(chat) && !open.has(chat)
+  }
 }
 
 /**
@@ -735,6 +759,8 @@ async function readBot(fetched, agents, quick) {
   const stuck = [...workers.values()].filter((agent) => NEEDS_PERSON.includes(agent?.state))
   const working = new Set(own.filter((agent) => agent.state === 'working').map((agent) => agent.orcaSessionId))
   const open = items.map((item) => itemOf(item, bot.id, workers, { open: chatIds, working }, now))
+  // Items whose chat this bot does not list, with that chat; `closedElsewhere` looks in the other bots' chats.
+  const elsewhere = open.flatMap((one, i) => (one.chatClosed ? [[one, items[i].chat.id]] : []))
   // A chat an open item was made in shows as a mark on that item; the list has a line only for
   // the chats no open item belongs to.
   const linked = new Set(items.map((item) => item.chat?.id).filter(Boolean))
@@ -796,7 +822,8 @@ async function readBot(fetched, agents, quick) {
     chatIds: chats.map((chat) => chat.id),
     runIds,
     stuckIds: [...stuck, ...own.filter((agent) => NEEDS_PERSON.includes(agent.state))].map((agent) => agent.orcaSessionId),
-    needUids: needing.map((item) => item.uid)
+    needUids: needing.map((item) => item.uid),
+    elsewhere
   }
 }
 

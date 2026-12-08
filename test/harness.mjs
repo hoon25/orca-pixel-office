@@ -186,6 +186,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     }
   }
 
+  // The OS opener is run by its full path; here the stand-in in test/bin runs instead.
+  worker.openWith.opener = (url) => [join(bin, 'open'), [url]]
   const host = await mountWorker(worker)
   let inFlight = 0
   /** The name of each request the panel made of its worker, in order. */

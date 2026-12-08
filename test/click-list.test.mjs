@@ -44,6 +44,17 @@ test('each line of the list opens its own thing', async () => {
   assert.equal(last(), `open orca://bot/${A}?botItem=8`)
   assert.equal(note.textContent, '이 아이템의 채팅은 닫혀 있어 아이템만 엽니다.')
 
+  // Item 9 was made in Desk B's Home chat, which Desk B lists open: not closed, so no note.
+  note.textContent = ''
+  const [nine] = find(group, 'task', 'Check the coupon copy')
+  await panel.click(nine)
+  assert.equal(last(), `open orca://bot/${A}?botItem=9`)
+  assert.equal(note.textContent, '')
+  // Item 10's chat is a Run's address, no bot chat: Orca opens it with Desk A's Home Chat, so no note either.
+  await panel.click(find(group, 'task', 'Count the coupon uses')[0])
+  assert.equal(last(), `open orca://bot/${A}?botItem=10`)
+  assert.equal(note.textContent, '')
+
   // The side chat no item belongs to: its tab, by `orca bot chats open --focus`.
   const [chat] = find(group, 'task', 'Tidy the release notes')
   await panel.click(chat)
