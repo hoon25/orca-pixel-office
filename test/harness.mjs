@@ -38,6 +38,9 @@ class FakeElement {
       }
     }
   }
+  get childElementCount() {
+    return this.children.filter((child) => typeof child !== 'string').length
+  }
   get textContent() {
     return this.children.map((child) => (typeof child === 'string' ? child : child.textContent)).join('')
   }
@@ -71,7 +74,7 @@ class FakeElement {
   /** A click focuses a button, as Chromium does. */
   click() {
     this.focus()
-    this.listeners.click?.({ target: this })
+    this.listeners.click?.({ target: this, preventDefault() {}, stopPropagation() {} })
   }
   /** Every element under this one, depth first. */
   *descendants() {
@@ -188,8 +191,15 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
   /** The name of each request the panel made of its worker, in order. */
   const requests = []
   const listeners = {}
+  /** The addresses the panel asked Orca to open in the browser. */
+  const browsed = []
   globalThis.orca = {
     locale,
+    shell: {
+      async openExternal(url) {
+        browsed.push(url)
+      }
+    },
     plugin: {
       request(name, input) {
         requests.push(name)
@@ -342,6 +352,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       return seen
     },
     requests,
+    browsed,
     settle,
     /** The `orca` commands run so far. */
     calls() {

@@ -476,6 +476,38 @@
       .card > * {
         min-width: 0;
       }
+      /* The card takes the pointer: a click on it opens what a click on the bot does (see rowLabels). */
+      .label.card {
+        pointer-events: auto;
+      }
+      /* The item the card shows and what belongs to it, in one box in the card's own border color. */
+      .card .set {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        margin: 1px 0;
+        border: 1px solid var(--card-border);
+        border-radius: 3px;
+      }
+      .card .set > * {
+        min-width: 0;
+      }
+      .card .mark,
+      .task .mark {
+        flex: none;
+        font-size: 0.84em;
+      }
+      /* What opens something of its own shows it under the pointer: a hand, and its words underlined. */
+      .go,
+      .set {
+        cursor: pointer;
+      }
+      .go:hover > .title,
+      .pr-number:hover,
+      .chip.go:hover,
+      .group-name.go:hover {
+        text-decoration: underline;
+      }
       /* How long the bot has waited on its owner; two hours or more stands out. */
       .since {
         font-size: 0.84em;
@@ -732,6 +764,13 @@
         margin: 0;
         padding: 0;
         list-style: none;
+      }
+      /* An item and what belongs to it (what it waits on, its workers, its report and PRs), in one box in the list's own line color. */
+      .group li.set {
+        margin: 2px 0;
+        padding: 0 3px;
+        border: 1px solid var(--orca-border, #555);
+        border-radius: 3px;
       }
       .task {
         display: flex;

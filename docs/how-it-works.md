@@ -40,9 +40,9 @@ Once a bot's oldest needs-you item has waited 30 minutes (counted from its `upda
 ## Name tags and cards
 
 - **Name tag**: the bot's profile picture, small, then its name. If the tag is wider than the desk, the waiting time shortens first, then the name is cut with an ellipsis while keeping three characters where it can, and if it still does not fit the waiting time moves to the tooltip only. The cursor and click on the tag are the same as on the desk.
-- **Card** beside the desk, top to bottom: mail between bots, 💬 the chat the bot is working in, the current item, ⏳ what it waits on, pull requests, then the chips for work handed over and for workers awaiting approval. No text, no card.
-- **Current item**: one of the bot's open items, picked needs you → in progress → waiting → planned; the dot before it is its status colour. Two lines at most. When the card would reach the workers below it, the title drops to one line, then pull requests, ⏳, 💬 and mail lines go in that order. The title line and the chips always stay.
-- **💬 chat**: when one of the bot's chats is working, its last request's first line (agent-mail headers removed, up to 120 characters). The chat's title is in the tooltip. Other working chats are in the list. A chat whose title matches an open item or a working worker is left out as the same work.
+- **Card** beside the desk, top to bottom: mail between bots, then the current item in a box with ⏳ what it waits on and its own pull requests, then 💬 a chat the bot works in that no open item belongs to, the other open items' pull requests, and the chips for work handed over and for workers awaiting approval. No text, no card.
+- **Current item**: one of the bot's open items, picked needs you → in progress → waiting → planned; the dot before it is its status colour. Two lines at most, with a small 💬 after it while the chat the item was made in (`chat.id` of its `orca bot item list` row) is working. When the card would reach the workers below it, the title drops to one line, then the other items' pull requests, the item's own, ⏳, 💬 and mail lines go in that order. The item's box with its title, and the chips, always stay.
+- **💬 chat**: when one of the bot's chats is working and no open item was made in it, its last request's first line (agent-mail headers removed, up to 120 characters). The chat's title is in the tooltip. Other such chats are in the list. A chat an open item was made in shows as the 💬 after that item's title instead.
 - **Pull requests**: number and state (`PR #41 open`); the tooltip has the repository too.
 - **Handed over**: "1 from Alpha": open items another bot made (`madeBy`), counted even when not shown.
 - **Workers**: a working dispatch on an open item draws a small worker in a hard hat to the right, up to 10; more shows `+N`. A worker stopped at a permission prompt or question stands still with a ❗, is drawn first so `+N` never hides it, and adds an approval chip. If the worker belongs to an orchestration Run, `3/5 · 1 gate` (tasks done/total and open gates) follows.
@@ -74,7 +74,7 @@ Then mail still out, every open item (full title, snooze, wait reason, handed ov
 
 ## The list under the room
 
-Each bot's open work, one line each, with a status chip and the title (cut to one line; hover for all of it). Workers are indented under their item with ↳, marked working or awaiting approval. Then mail still out, other working chats, waiting, planned and snoozed items, and Runs with their pending gates. A bot with nothing open says so.
+Each bot's open work, one line each, with a status chip and the title (cut to one line; hover for all of it). Each item sits in a box with what belongs to it: ⏳ what it waits on, and its workers indented with ↳, marked working or awaiting approval; a 💬 after its title while the chat it was made in works. Then mail still out, working chats no open item belongs to, waiting, planned and snoozed items in their boxes, and Runs with their pending gates. A bot with nothing open says so. In the last 7 days, each closed item and its detail line sit in a box too.
 
 The panel itself never scrolls. The room stays in view under the summary line and only the list scrolls; its scrollbar's place is kept free whether or not it shows. When a read redraws the list, the line you were reading stays where it was. Lines that come and go (a chat starting to work, a fold opening) change only the list, never the room.
 
@@ -88,6 +88,31 @@ At the end of each bot's group in the list is a fold for the last 7 days. Opened
 - If it cannot be read, only that fold says so, and a click tries again.
 
 ![The work list under the room, with one bot's recently closed items opened.](../assets/screenshots/04.png)
+
+## Clicks
+
+What a click opens, by where you click. An *item* link is `orca://bot/<bot id>?botItem=<number>`: Orca shows the chat the item was made in, in the middle, and the item in the right sidebar. A bot's *home* is `orca://bot/<bot id>`.
+
+| Where | Opens |
+| --- | --- |
+| Character, desk, floor workers, name tag, the card outside what follows | The bot's first item (the one its card shows); its home when it has none or could not be read |
+| The item's title in the card | That item |
+| A PR number in the card | The PR in the browser, when Orca gives its address; otherwise it is plain text and opens what the card does |
+| "1 from Juno" | Juno's item the first handed-over item was made for: the first line of its description, exactly `상위 항목: item:<number>` then a space or the line's end. Juno's home when there is none |
+| The approval chip | The terminal of the worker that has waited longest |
+| A bot's name in the list | Its home |
+| An item line, its box, its ⏳ line, a working worker's line | That item |
+| A worker awaiting approval | Its terminal |
+| A chat with no item | Its tab (`orca bot chats open <chat id> --bot <name> --focus`) |
+| Mail | The receiving bot's home (agent mail carries no item) |
+| A Run line or a pending gate | The bot's home |
+| A closed item in the last 7 days, its report or cancel note, its box | That item; its PR link opens the PR |
+
+- Under the pointer, a line or chip that opens something of its own is underlined. The tooltip ends with what a click on the bot opens.
+- The panel cannot open an `orca://` link (`shell.openExternal` takes http, https and mailto only), so it asks the worker (`office.go`). The worker builds the link from the bot id, which must be a UUID, and the item number, which must be a positive whole number, refuses anything else before running anything, and hands it to the OS's opener without a shell: `open` on macOS, `xdg-open` on Linux, `rundll32 url.dll,FileProtocolHandler` on Windows. `office.chat` checks the chat id the same way.
+- A worker's terminal: `orca agent list` gives the agent's pane (`<tab id>:<leaf id>`), `orca terminal list` the terminal with that tab and leaf, and `orca terminal switch --terminal <handle>` shows it. A worker that runs in a chat has no terminal; the click then opens its item and says so.
+- An open item whose chat `orca bot chats` no longer lists (an earlier Home Chat) opens in the sidebar only, and Orca says nothing, so the note under the room says "This item's chat is closed, so only the item opens." Closed items in the last 7 days open without that note.
+- When a link, a chat or a terminal will not open, the note says why and the clicked bot's folder workspace opens instead; when that fails too, the note says so. A PR that will not open only says so.
 
 ## Bot order and hiding
 

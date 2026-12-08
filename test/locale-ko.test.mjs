@@ -5,7 +5,7 @@ import { checkWords } from './locale.mjs'
 test('in Korean the panel shows the Korean words', async () => {
   await checkWords('ko-KR', {
     allIdle: '모두 대기 중',
-    calmTip: ['대기 중', '진행 중 · Tidy the docs', '워커 작업 중: Write the tests', '클릭하면 이 봇의 워크스페이스를 엽니다.'],
+    calmTip: ['대기 중', '진행 중 · Tidy the docs', '워커 작업 중: Write the tests', '누르면 이 봇의 대표 아이템을 엽니다.'],
     calmTasks: ['작업 중', '지난 일 7일'],
     justNow: '방금',
     needsOne: '확인 필요 1',

@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, platform } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { shrinkPng } from './shrink.mjs'
@@ -81,6 +81,107 @@ async function botWorkspace(orca, botId) {
   }
   const { workspaces } = await orca.host.call('workspace.list', {})
   return workspaces.find((row) => row.kind === 'folder' && resolve(row.path) === dirname(avatar))?.id ?? null
+}
+
+/** What a request to open something fails with when its bot id or item number is not one: `BAD_TARGET` in src/protocol.ts. */
+const BAD_TARGET = 'bad-target'
+
+/** What `office.terminal` fails with when no Orca terminal runs the worker's agent: `NO_TERMINAL` in src/protocol.ts. */
+const NO_TERMINAL = 'no-terminal'
+
+/** A bot's id and a chat's id are UUIDs (`orca bot list`, ~/.orca/bots/<folder>/bot.json, `orca bot chats`). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The link Orca opens a bot's home at, or one of its items with the chat the item belongs to; null
+ * unless the bot id is a UUID and the item number, when there is one, a positive whole number. The
+ * link is built here from those two only: nothing a panel sends goes into it as text.
+ * @param {unknown} botId
+ * @param {unknown} item
+ */
+export function orcaLink(botId, item) {
+  if (typeof botId !== 'string' || !UUID.test(botId)) {
+    return null
+  }
+  if (item === undefined || item === null) {
+    return `orca://bot/${botId}`
+  }
+  return Number.isSafeInteger(item) && item > 0 ? `orca://bot/${botId}?botItem=${item}` : null
+}
+
+/**
+ * The program, and its arguments, that hands a link to the app registered for it, as clicking it
+ * would: no shell, the link one argument. The plugin host API opens only http, https and mailto.
+ * @param {string} url
+ * @param {string} os what `os.platform()` says
+ * @returns {[string, string[]]}
+ */
+export function opener(url, os = platform()) {
+  if (os === 'darwin') {
+    return ['open', [url]]
+  }
+  // What `start` does, without cmd.exe: cmd would read the link as a command line.
+  if (os === 'win32') {
+    return ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+  }
+  return ['xdg-open', [url]]
+}
+
+/**
+ * Opens a bot's home, or one of its items, in Orca; fails with `BAD_TARGET` before running
+ * anything when the bot id or item number is not one.
+ * @param {unknown} botId
+ * @param {unknown} item
+ */
+async function openLink(botId, item) {
+  const url = orcaLink(botId, item)
+  if (!url) {
+    throw new Error(BAD_TARGET)
+  }
+  const [command, args] = opener(url)
+  try {
+    await run(command, args, { timeout: CLI_TIMEOUT_MS, killSignal: 'SIGKILL' })
+  } catch (error) {
+    // What the opener said, rather than the whole command line.
+    throw new Error(String(error.stderr ?? '').trim() || error.message)
+  }
+  return { opened: true }
+}
+
+/**
+ * Gives one of a bot's chats its tab and makes it the active one: `orca bot chats open --focus`,
+ * which takes the bot's name. Fails with `BAD_TARGET` unless both ids are UUIDs.
+ * @param {unknown} botId
+ * @param {unknown} chatId
+ */
+async function openChat(botId, chatId) {
+  if (typeof botId !== 'string' || !UUID.test(botId) || typeof chatId !== 'string' || !UUID.test(chatId)) {
+    throw new Error(BAD_TARGET)
+  }
+  const bot = (await orcaJson('bot', 'list')).bots.find((one) => one.id === botId)
+  if (!bot) {
+    throw new Error(BAD_TARGET)
+  }
+  await orcaJson('bot', 'chats', 'open', chatId, '--bot', bot.name, '--focus')
+  return { opened: true }
+}
+
+/**
+ * Shows the terminal a worker's agent runs in. `orca agent list` gives the agent's pane as
+ * `<tab id>:<leaf id>`, `orca terminal list` each terminal's tab and leaf and its handle. An agent
+ * that runs in a chat, not a terminal, has none: `NO_TERMINAL`.
+ * @param {unknown} session the agent's Orca session id
+ */
+async function openTerminal(session) {
+  const { agents } = await orcaJson('agent', 'list')
+  const pane = agents.find((agent) => agent.orcaSessionId === session)?.paneKey
+  const { terminals } = pane ? await orcaJson('terminal', 'list') : { terminals: [] }
+  const terminal = terminals.find((one) => `${one.tabId}:${one.leafId}` === pane)
+  if (!terminal) {
+    throw new Error(NO_TERMINAL)
+  }
+  await orcaJson('terminal', 'switch', '--terminal', terminal.handle)
+  return { opened: true }
 }
 
 /** @param {string[]} args */
@@ -205,22 +306,44 @@ function snoozedUntil(item, now) {
 }
 
 /**
+ * The number of the item a handed-over item was made for, by its description's first line:
+ * exactly `상위 항목: item:<number>`, then the end of the line or a space; null otherwise.
+ * @param {unknown} description
+ */
+function parentOf(description) {
+  const first = typeof description === 'string' ? description.split('\n')[0].trim() : ''
+  const number = Number(/^상위 항목: item:(\d+)(?:\s|$)/.exec(first)?.[1])
+  return Number.isSafeInteger(number) && number > 0 ? number : null
+}
+
+/** @param {unknown} number */
+function itemNumber(number) {
+  return Number.isSafeInteger(number) && Number(number) > 0 ? Number(number) : null
+}
+
+/**
  * @param {any} item a row of `orca bot item list`
  * @param {string} botId the bot the item belongs to
  * @param {Map<string, any>} workers the agent row of each working dispatch, by dispatch id
+ * @param {{ open: Set<string>, working: Set<string> }} chats the ids of the bot's chats `orca bot chats` lists, and of those working now
  * @param {number} now
  * @returns {import('../src/protocol').Item}
  */
-function itemOf(item, botId, workers, now) {
+function itemOf(item, botId, workers, chats, now) {
   // A PR is linked on its own, or comes with the worker that opened it.
   const prs = new Map()
   for (const link of item.links) {
     const ref = link.kind === 'pr' ? link.ref : link.pr?.ref
     if (ref) {
-      prs.set(ref, link.pr?.state ?? prs.get(ref) ?? null)
+      const known = prs.get(ref)
+      prs.set(ref, { ref, state: link.pr?.state ?? known?.state ?? null, url: link.pr?.url ?? known?.url ?? null })
     }
   }
+  const handed = item.madeBy && item.madeBy.botId !== botId
+  // The chat the item was made in. One `orca bot chats` does not list is closed (an earlier Home Chat).
+  const chat = typeof item.chat?.id === 'string' ? item.chat.id : null
   return {
+    number: itemNumber(item.number),
     title: item.title,
     status: item.status,
     ask: askOf(item),
@@ -228,12 +351,21 @@ function itemOf(item, botId, workers, now) {
     wait: item.status === 'waiting' && item.wait?.text ? gist(item.wait.text, WAIT_TEXT_MAX) : null,
     snoozedUntil: snoozedUntil(item, now),
     // A bot can also make an item in another of its own chats; that is not a handover.
-    from: item.madeBy && item.madeBy.botId !== botId ? item.madeBy.name : null,
-    workers: workingLinks(item).map((link) => ({
-      title: link.title,
-      waiting: NEEDS_PERSON.includes(workers.get(link.ref)?.state)
-    })),
-    prs: [...prs].map(([ref, state]) => ({ ref, state }))
+    from: handed ? item.madeBy.name : null,
+    fromId: handed && typeof item.madeBy.botId === 'string' ? item.madeBy.botId : null,
+    parent: handed ? parentOf(item.description) : null,
+    chatWorking: chat !== null && chats.working.has(chat),
+    chatClosed: chat !== null && !chats.open.has(chat),
+    workers: workingLinks(item).map((link) => {
+      const agent = workers.get(link.ref)
+      return {
+        title: link.title,
+        waiting: NEEDS_PERSON.includes(agent?.state),
+        session: agent?.orcaSessionId ?? null,
+        since: typeof agent?.updatedAt === 'number' ? agent.updatedAt : null
+      }
+    }),
+    prs: [...prs.values()]
   }
 }
 
@@ -360,6 +492,7 @@ function historyOf(item) {
     }
   }
   return {
+    number: itemNumber(item.number),
     title: item.title,
     status: item.status,
     closedAt: item.closedAt,
@@ -598,13 +731,13 @@ async function readBot(fetched, agents, quick) {
   const workers = new Map(links.map((link, i) => [link.ref, workerAgent(link, agents, infos[i])]))
   const runIds = [...new Set(infos.flatMap(({ runId }) => runId ?? []))]
   const now = Date.now()
-  const open = items.map((item) => itemOf(item, bot.id, workers, now))
-  // A worker is its own agent, never one of the bot's chats, so the same work can only show
-  // twice by name: a chat titled like an open item or one of its workers is left out.
-  const shown = new Set(open.flatMap((item) => [item.title, ...item.workers.map((worker) => worker.title)]))
   // A worker stopped at a permission prompt needs the owner as much as an item does.
   const stuck = [...workers.values()].filter((agent) => NEEDS_PERSON.includes(agent?.state))
   const working = new Set(own.filter((agent) => agent.state === 'working').map((agent) => agent.orcaSessionId))
+  const open = items.map((item) => itemOf(item, bot.id, workers, { open: chatIds, working }, now))
+  // A chat an open item was made in shows as a mark on that item; the list has a line only for
+  // the chats no open item belongs to.
+  const linked = new Set(items.map((item) => item.chat?.id).filter(Boolean))
   // An item the owner snoozed needs them only once it wakes.
   const asking = items.filter((item) => item.status === 'needs_you')
   const needing = asking.filter((item) => snoozedUntil(item, now) === null)
@@ -645,8 +778,9 @@ async function readBot(fetched, agents, quick) {
         STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)
     ),
     chats: chats
-      .filter((chat) => working.has(chat.id) && !shown.has(chat.title))
+      .filter((chat) => working.has(chat.id) && !linked.has(chat.id))
       .map((chat) => ({
+        id: chat.id,
         title: chat.title || null,
         asked: gist(chat.lastAsked, CHAT_TEXT_MAX),
         said: gist(chat.lastSaid, CHAT_TEXT_MAX)
@@ -695,6 +829,9 @@ export default function activate(orca) {
     return { dataUrl: `data:image/png;base64,${image.toString('base64')}` }
   })
   orca.panels.handle('office.history', async ({ bot }) => ({ items: await history(bot) }))
+  orca.panels.handle('office.go', async (input) => openLink(input?.botId, input?.item))
+  orca.panels.handle('office.chat', async (input) => openChat(input?.botId, input?.chatId))
+  orca.panels.handle('office.terminal', async (input) => openTerminal(input?.session))
   orca.panels.handle('office.open', async ({ botId }) => {
     const workspaceId = await botWorkspace(orca, botId)
     if (!workspaceId) {

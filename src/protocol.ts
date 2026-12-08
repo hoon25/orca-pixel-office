@@ -30,6 +30,8 @@ export type Closed = {
 
 /** Something a bot tracks for its owner and has not closed yet. */
 export type Item = {
+  /** Its number on this computer, as `orca://bot/<bot id>?botItem=<number>` takes it; null when Orca gives none. */
+  number: number | null
   title: string
   status: 'needs_you' | 'in_progress' | 'waiting' | 'planned'
   /** What it asks its owner; null unless it is `needs_you` with a question. */
@@ -40,14 +42,28 @@ export type Item = {
   snoozedUntil: number | null
   /** The name of the bot that handed the item over, when another bot made it. */
   from: string | null
-  /** The workers still working on it; `waiting` when one is stopped at a permission prompt or question. */
-  workers: { title: string; waiting: boolean }[]
-  /** Its pull requests; `ref` is `owner/repo#number`, `state` is null until Orca has looked. */
-  prs: { ref: string; state: string | null }[]
+  /** That bot's id; null unless another bot made it. */
+  fromId: string | null
+  /** The number of that bot's item this one was made for, from the first line of its description (`상위 항목: item:<number>`); null when it has none. */
+  parent: number | null
+  /** The chat the item was made in is working now: the item shows a 💬 mark, and that chat no line of its own. */
+  chatWorking: boolean
+  /** The chat the item was made in is closed (`orca bot chats` no longer lists it): opening the item opens it alone. */
+  chatClosed: boolean
+  /**
+   * The workers still working on it; `waiting` when one is stopped at a permission prompt or
+   * question. `session` is its agent's Orca session id and `since` when that agent last changed
+   * (ms), each null when Orca does not say.
+   */
+  workers: { title: string; waiting: boolean; session: string | null; since: number | null }[]
+  /** Its pull requests; `ref` is `owner/repo#number`, `state` is null until Orca has looked, `url` null when Orca gives none. */
+  prs: { ref: string; state: string | null; url: string | null }[]
 }
 
-/** One of the bot's own chats whose agent is working now, whether or not an item tracks it. */
+/** One of the bot's own chats whose agent is working now that no open item was made in. */
 export type Chat = {
+  /** The chat's id, as `orca bot chats open` takes it. */
+  id: string
   /** The chat's title; null when it has none. */
   title: string | null
   /** The first meaningful line of the last request, without agent-mail headers, cut short. */
@@ -79,6 +95,8 @@ export type Run = {
 
 /** An item a bot closed in the last seven days, done or canceled, for its '지난 일' list. */
 export type HistoryItem = {
+  /** Its number on this computer; null when Orca gives none. */
+  number: number | null
   title: string
   status: 'done' | 'canceled'
   /** When it was closed (ms). */
@@ -109,7 +127,7 @@ export type Bot = {
   lastSaid: string
   /** Open items, the one to show first: needs you, then in progress, waiting, planned. */
   items: Item[]
-  /** Its working chats, except ones an item already shows by the same title. */
+  /** Its working chats that no open item was made in; those show as a mark on their item. */
   chats: Chat[]
   /** Questions and handovers it sent other bots that are still out. */
   mail: Mail[]
@@ -129,6 +147,12 @@ export const CLI_MISSING = 'cli-missing'
 
 /** The error `office.open` fails with when Orca lists no folder workspace for the bot's folder. */
 export const NO_WORKSPACE = 'no-workspace'
+
+/** The error `office.go` and `office.chat` fail with, before running anything, when a bot id, chat id or item number is not one. */
+export const BAD_TARGET = 'bad-target'
+
+/** The error `office.terminal` fails with when no Orca terminal runs the worker's agent (one that runs in a chat has none). */
+export const NO_TERMINAL = 'no-terminal'
 
 declare module 'orca' {
   interface PluginRequests {
@@ -156,6 +180,17 @@ declare module 'orca' {
      * sidebar does; fails with `NO_WORKSPACE` when Orca lists none for the bot.
      */
     'office.open': { input: { botId: string }; output: { opened: true } }
+    /**
+     * Opens `orca://bot/<botId>` (the bot's home) or, with `item`, `orca://bot/<botId>?botItem=<item>`:
+     * the item in Orca's right sidebar and the chat it was made in, when that is still open. The
+     * worker builds the link from a UUID and a positive whole number only, and hands it to the OS
+     * (`open`, `xdg-open`) without a shell; anything else fails with `BAD_TARGET`.
+     */
+    'office.go': { input: { botId: string; item?: number }; output: { opened: true } }
+    /** Gives one of the bot's chats its tab and makes it the active one (`orca bot chats open --focus`). */
+    'office.chat': { input: { botId: string; chatId: string }; output: { opened: true } }
+    /** Shows the terminal a worker's agent runs in, by its Orca session id; `NO_TERMINAL` when there is none. */
+    'office.terminal': { input: { session: string }; output: { opened: true } }
     /** What one bot, by name, closed in the last seven days, closed last first. Read only when its '지난 일' opens. */
     'office.history': { input: { bot: string }; output: { items: HistoryItem[] } }
   }
