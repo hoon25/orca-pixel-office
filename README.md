@@ -64,7 +64,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 
 ## Features
 
-- **A key to open the panel**: ⌘⌥O on macOS, Ctrl+Alt+O on Linux and Windows, runs the Open Pixel Office command, which shows the panel in the right sidebar (it opens it, it does not close it: Orca's plugin API cannot close a panel or tell whether it is open). Bind another key in Orca's Settings → Keyboard shortcuts → Plugins, which saves it in `~/.orca/keybindings.json`.
+- **A key to open the panel**: ⌥O on macOS, Alt+O on Linux and Windows, runs the Open Pixel Office command, which shows the panel in the right sidebar (it opens it, it does not close it: Orca's plugin API cannot close a panel or tell whether it is open). Bind another key in Orca's Settings → Keyboard shortcuts → Plugins, which saves it in `~/.orca/keybindings.json`.
 - **Four states per bot**: working, needs you, just finished (✓ stays for 10 minutes) and idle. When a bot starts needing you, its row blinks for 10 seconds. A summary line on top counts the states and says when the bots were last read.
 - **A card beside each desk** shows, without hovering, the bot's current item, a chat it is working in, pull requests and work handed over by another bot. A worker awaiting approval also gets an approval chip. Approving or answering clears the red signs within 3 seconds.
 - **Waiting time**: once an item has waited on you for 30 minutes, the name tag says for how long; from 2 hours it turns red.

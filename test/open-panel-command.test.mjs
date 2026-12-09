@@ -24,8 +24,8 @@ test('the bound command is declared, has a key, and opens this plugin’s panel'
   const [command] = manifest.contributes.commands
   assert.equal(command.title, 'Open Pixel Office')
   assert.deepEqual(
-    manifest.contributes.keybindings.map((binding) => binding.command),
-    [command.id]
+    manifest.contributes.keybindings.map(({ command, key }) => ({ command, key })),
+    [{ command: command.id, key: 'Alt+O' }]
   )
 
   const calls = fakeCli({

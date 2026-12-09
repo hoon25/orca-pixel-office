@@ -71,7 +71,7 @@
     "keybindings": [
       {
         "command": "office.openPanel",
-        "key": "Mod+Alt+O"
+        "key": "Alt+O"
       }
     ],
     "settings": [
