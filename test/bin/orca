@@ -46,10 +46,16 @@ function answer() {
       return { terminals: state.terminals ?? [] }
     case 'terminal switch':
       return state.terminalFails ? null : { switched: true }
+    case 'plugin list':
+      return { plugins: state.plugins ?? [] }
     default:
       // `bot chats open <chat id>`: the id is part of the command.
       if (command.startsWith('bot chats open ')) {
         return state.chatOpenFails ? null : { opened: true }
+      }
+      // `plugin open <plugin key> --panel <id>`: the key is part of the command.
+      if (command.startsWith('plugin open ')) {
+        return { opened: true }
       }
       return null
   }

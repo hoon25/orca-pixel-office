@@ -62,6 +62,18 @@
         "entry": "panel.html"
       }
     ],
+    "commands": [
+      {
+        "id": "office.openPanel",
+        "title": "Open Pixel Office"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "office.openPanel",
+        "key": "Mod+Alt+O"
+      }
+    ],
     "settings": [
       {
         "key": "theme",

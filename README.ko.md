@@ -45,7 +45,7 @@ orca plugin open hoon25.pixel-office    # 오른쪽 사이드바에 패널을 �
 
 ## 요청하는 권한과 저장하는 것
 
-- **자기 코드를 실행합니다(`trusted-worker`).** Orca 플러그인 API에는 아직 봇을 읽는 메서드가 없어서, 워커가 이 컴퓨터에서 `orca` CLI 명령으로 읽습니다: `orca bot list`, `bot chats`, `bot item list`, `agent list`, `terminal list`, 그리고 `orca orchestration worker-show`, `inbox`, `run-list`, `task-list`, `gate-list`. 봇, 항목, 오케스트레이션을 바꾸거나 메일을 보내지 않습니다. 누를 때만 Orca 화면을 엽니다: 채팅 탭은 `orca bot chats open --focus`, 멈춘 워커의 터미널은 `orca terminal switch`, 그리고 플러그인 API로는 열 수 없는 `orca://bot/<봇 id>`·`orca://bot/<봇 id>?botItem=<번호>` 링크는 OS의 열기 명령(macOS `/usr/bin/open`, Windows `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler`는 절대 경로로, 위치가 배포판마다 다른 Linux `xdg-open`은 PATH에서)으로 엽니다. 링크는 워커가 UUID인 봇 id와 양의 정수인 아이템 번호로만 직접 만들고, 셸을 거치지 않고 링크 하나를 인자로 넘깁니다. 그 밖의 것은 열지 않습니다. 프로필 이미지와 누르면 열 폴더를 찾으려고 `~/.orca/bots/` 아래 봇마다 `bot.json`과 `avatar.png`를 읽기만 하고, 그곳의 파일을 쓰거나 지우지 않습니다.
+- **자기 코드를 실행합니다(`trusted-worker`).** Orca 플러그인 API에는 아직 봇을 읽는 메서드가 없어서, 워커가 이 컴퓨터에서 `orca` CLI 명령으로 읽습니다: `orca bot list`, `bot chats`, `bot item list`, `agent list`, `terminal list`, 그리고 `orca orchestration worker-show`, `inbox`, `run-list`, `task-list`, `gate-list`. 봇, 항목, 오케스트레이션을 바꾸거나 메일을 보내지 않습니다. Open Pixel Office 명령은 이 플러그인의 키를 찾으려고 `orca plugin list`를, 패널을 보여 주려고 `orca plugin open <키> --panel office`를 실행합니다. 누를 때만 Orca 화면을 엽니다: 채팅 탭은 `orca bot chats open --focus`, 멈춘 워커의 터미널은 `orca terminal switch`, 그리고 플러그인 API로는 열 수 없는 `orca://bot/<봇 id>`·`orca://bot/<봇 id>?botItem=<번호>` 링크는 OS의 열기 명령(macOS `/usr/bin/open`, Windows `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler`는 절대 경로로, 위치가 배포판마다 다른 Linux `xdg-open`은 PATH에서)으로 엽니다. 링크는 워커가 UUID인 봇 id와 양의 정수인 아이템 번호로만 직접 만들고, 셸을 거치지 않고 링크 하나를 인자로 넘깁니다. 그 밖의 것은 열지 않습니다. 프로필 이미지와 누르면 열 폴더를 찾으려고 `~/.orca/bots/` 아래 봇마다 `bot.json`과 `avatar.png`를 읽기만 하고, 그곳의 파일을 쓰거나 지우지 않습니다.
 - **`agent:read`**: 에이전트 상태가 바뀌었다는 알림을 받아 봇을 바로 다시 읽습니다.
 - **`workspace:read`**: 누른 것을 열지 못했을 때 Orca의 워크스페이스 목록에서 그 봇의 폴더 워크스페이스(`~/.orca/bots/<폴더>`)를 찾습니다. 그때만 목록을 읽고, 목록에서 아무것도 저장하지 않습니다.
 - **`workspace:write`**: 그 워크스페이스를 대신 엽니다. 이 권한으로는 워크스페이스 열기만 합니다.
@@ -64,6 +64,7 @@ orca plugin open hoon25.pixel-office    # 오른쪽 사이드바에 패널을 �
 
 ## 기능
 
+- **키 하나로 패널 열기**: macOS는 ⌘⌥O, Linux·Windows는 Ctrl+Alt+O를 누르면 Open Pixel Office(Pixel Office 열기) 명령이 오른쪽 사이드바에 패널을 엽니다. 열기만 하고 닫지는 않습니다. Orca 플러그인 API가 패널을 닫거나 열려 있는지 알 방법을 주지 않기 때문입니다. 다른 키로 바꾸려면 Orca 설정 → 단축키 → 플러그인에서 바꿉니다(`~/.orca/keybindings.json`에 저장됩니다).
 - **상태 네 가지**: 작업 중, 확인 필요, 완료(✓는 10분 동안), 대기 중. 확인 필요가 새로 생기면 그 봇의 줄이 10초 동안 깜빡입니다. 위쪽 요약 줄에 상태별 봇 수와 마지막으로 읽은 때가 나옵니다.
 - **책상 옆 카드**에 마우스를 올리지 않아도 지금 하는 항목, 일하는 채팅, PR, 다른 봇에게서 넘겨받은 일이 나옵니다. 승인 대기 워커가 있으면 `승인 대기` 칩도 붙습니다. 승인하거나 답하면 빨간 표시가 3초 안에 사라집니다.
 - **기다린 시간**: 확인 필요 항목이 30분 넘게 기다리면 이름표에 시간이 붙고, 2시간부터 빨갛게 바뀝니다.
