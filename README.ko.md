@@ -40,7 +40,7 @@ orca plugin open hoon25.pixel-office    # 오른쪽 사이드바에 패널을 �
 ```
 
 - 어느 쪽으로 설치해도 플러그인 id는 `hoon25.pixel-office`입니다(레포 주인 + manifest의 `id`).
-- 버전을 고르지 않으면 가장 새 버전 태그(`vX.Y.Z`)를, 태그가 없으면 기본 브랜치를 설치합니다. 고르려면 `hoon25/orca-pixel-office@v1.0.0`처럼 붙입니다.
+- 버전을 고르지 않으면 가장 새 버전 태그(`vX.Y.Z`)를, 태그가 없으면 기본 브랜치를 설치합니다. 고르려면 `hoon25/orca-pixel-office@v1.1.0`처럼 붙입니다.
 - 새 버전 받기는 `orca plugin update hoon25.pixel-office`, 지우기는 `orca plugin uninstall hoon25.pixel-office`입니다. 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다(영어).
 
 ## 요청하는 권한과 저장하는 것
@@ -91,7 +91,7 @@ orca plugin open hoon25.pixel-office    # 오른쪽 사이드바에 패널을 �
 ![픽셀 사람 대신 봇의 프로필 이미지가 책상 뒤에 앉아 있는 패널 두 개.](assets/screenshots/06.png)
 *봇의 프로필 이미지를 책상에 앉힙니다.*
 
-상태, 칩, 줄마다 어떻게 정하는지와 더 많은 그림은 [docs/how-it-works.md](docs/how-it-works.md)(영어)에 있습니다.
+상태, 칩, 줄마다 어떻게 정하는지와 더 많은 그림은 [docs/how-it-works.md](docs/how-it-works.md)(영어)에 있습니다. 1.1.0에서 누르는 단위가 봇에서 아이템으로 바뀐 내용은 [docs/item-centric.ko.md](docs/item-centric.ko.md)에 있습니다.
 
 ## 한계
 
