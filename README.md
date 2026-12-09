@@ -40,7 +40,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 ```
 
 - Either way the plugin id is `hoon25.pixel-office` (repository owner + the manifest's `id`).
-- Without a version, Orca installs the newest version tag (`vX.Y.Z`), or the default branch when there is none. Pin one with `hoon25/orca-pixel-office@v1.0.0`.
+- Without a version, Orca installs the newest version tag (`vX.Y.Z`), or the default branch when there is none. Pin one with `hoon25/orca-pixel-office@v1.1.0`.
 - Update with `orca plugin update hoon25.pixel-office`, remove with `orca plugin uninstall hoon25.pixel-office`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Access it asks for, and what it stores
@@ -91,7 +91,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 ![Two panels where each bot's own profile image sits behind its desk instead of a pixel person.](assets/screenshots/06.png)
 *Seat your bots' own profile images at the desks.*
 
-How each state, chip and line is worked out, with more pictures, is in [docs/how-it-works.md](docs/how-it-works.md).
+How each state, chip and line is worked out, with more pictures, is in [docs/how-it-works.md](docs/how-it-works.md). What changed in 1.1.0, when clicks moved from bots to items, is in [docs/item-centric.md](docs/item-centric.md).
 
 ## Limitations
 
