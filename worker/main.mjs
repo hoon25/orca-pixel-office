@@ -190,6 +190,26 @@ async function openTerminal(session) {
   return { opened: true }
 }
 
+/** The command `contributes.keybindings` binds a key to: shows the panel. */
+const OPEN_PANEL = 'office.openPanel'
+
+/**
+ * Shows this plugin's panel in Orca's right sidebar, opening the sidebar if it is closed. The
+ * plugin host API can neither show, close nor see a plugin's panel, so this only opens, with
+ * `orca plugin open`, which takes the plugin's key (`<publisher>.<id>`: `local.pixel-office` for a
+ * loaded folder). The worker is not told its key, so it looks for its own manifest id among the
+ * running plugins.
+ */
+async function openPanel() {
+  const { id } = JSON.parse(await readFile(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
+  const { plugins } = await orcaJson('plugin', 'list')
+  const self = plugins.find((plugin) => plugin.pluginKey === `${plugin.publisher}.${id}` && plugin.status === 'running')
+  if (!self) {
+    throw new Error(`orca plugin list: no running plugin with the id ${id}`)
+  }
+  await orcaJson('plugin', 'open', self.pluginKey, '--panel', 'office')
+}
+
 /** @param {string[]} args */
 async function orcaJson(...args) {
   try {
@@ -829,6 +849,7 @@ async function readBot(fetched, agents, quick) {
 
 /** @type {import('orca/worker').Activate} */
 export default function activate(orca) {
+  orca.commands.register(OPEN_PANEL, () => openPanel())
   orca.panels.handle('office.bots', async (input, { panel }) => {
     const office = await readOffice()
     if (!input?.first) {
