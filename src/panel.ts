@@ -2,7 +2,7 @@
 // labels each row with the bot's name, profile image, workers and current work, lists every
 // bot's open work under the room, and shows a tooltip per bot.
 // No build step: Orca strips the types and resolves `./scene` when the panel loads.
-import { type Activity, type Bot, type Decision, type HistoryItem, type Item, type Mail, type Run, CLI_MISSING, NO_WORKSPACE, UNKNOWN_ERROR } from './protocol'
+import { type Activity, type Bot, type Decision, type HistoryItem, type Item, type Mail, type Run, BAD_TARGET, CLI_MISSING, NO_TERMINAL, NO_WORKSPACE, UNKNOWN_ERROR } from './protocol'
 import {
   blinkOn,
   botAt,
@@ -249,7 +249,9 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
   if (!item && !chat && !mail && stuck === 0) {
     return labels
   }
-  // Everything on the right in one card, the workers standing on the floor under it.
+  // Everything on the right in one card, the workers standing on the floor under it. A click on
+  // the card opens what a click on the bot does, except on the item's title, a PR number and the
+  // chips, which open their own; the list below opens every other line on its own.
   const card = box('card', WORK_X, y + 2, toEdge(WORK_X))
   card.dataset.row = String(index)
   labels.push(card)
@@ -261,41 +263,82 @@ function rowLabels(bot: Bot, index: number): HTMLElement[] {
     card.append(cardLine('mail', '✉️', `${arrow}${mailText(mail)}${more}`))
   }
   // Each line is cut to fit (the item's title at two lines); the list below and the tooltip have all of it.
+  // The item shown and what belongs to it, in one box: its title (💬 while the chat it was made in
+  // works), what it waits on, its PRs.
+  if (item) {
+    const group = element('div', 'set')
+    const title = element('div', `work ${item.status}`)
+    title.append(element('span', 'title two-lines', item.title))
+    if (item.chatWorking) {
+      title.append(element('span', 'mark', '💬'))
+    }
+    clickable(title, () => openItem(bot, itemTarget(bot, item)))
+    group.append(title)
+    if (item.wait) {
+      group.append(cardLine('wait', '⏳', item.wait))
+    }
+    if (item.prs.length > 0) {
+      group.append(prLine('pr pr-own', item.prs))
+    }
+    card.append(group)
+  }
   if (chat) {
     // The title can be vague or stale, so the line shows the request; the tooltip has the title.
     // A chat without a request yet shows its title instead.
     card.append(cardLine('chat', '💬', chat.asked || chat.title || ''))
   }
-  if (item) {
-    const title = element('div', `work ${item.status}`)
-    title.append(element('span', 'title two-lines', item.title))
-    card.append(title)
-    if (item.wait) {
-      card.append(cardLine('wait', '⏳', item.wait))
-    }
-    // Like the handovers below, from every open item, not only the one shown.
-    const prs = [...new Map(bot.items.flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()]
-    if (prs.length > 0) {
-      const text = prs.map((pr) => `#${pr.ref.split('#').pop()}${pr.state ? ` ${pr.state.toLowerCase()}` : ''}`)
-      const line = element('div', 'pr')
-      line.append(element('span', 'title', `PR ${text.join(' · ')}`))
-      card.append(line)
-    }
+  // The other open items' PRs, outside the box.
+  const own = new Set(item?.prs.map((pr) => pr.ref))
+  const others = [...new Map(bot.items.slice(1).flatMap((open) => open.prs).map((pr) => [pr.ref, pr])).values()].filter(
+    (pr) => !own.has(pr.ref)
+  )
+  if (others.length > 0) {
+    card.append(prLine('pr pr-other', others))
   }
   // Counts the items the row does not show too, so a handover shows without hovering; and a
   // worker stopped at a prompt shows without hovering.
   const givers = bot.items.flatMap((open) => open.from ?? [])
   const chips = element('div', 'chips')
   if (givers.length > 0) {
-    chips.append(element('span', 'chip from', T.handedFrom([...new Set(givers)].join('·'), givers.length)))
+    const from = element('span', 'chip from', T.handedFrom([...new Set(givers)].join('·'), givers.length))
+    clickable(from, () => openItem(bot, parentTarget(bot)))
+    chips.append(from)
   }
   if (stuck > 0) {
-    chips.append(element('span', 'chip st-approval', `${T.approval}${stuck > 1 ? ` ${stuck}` : ''}`))
+    const approval = element('span', 'chip st-approval', `${T.approval}${stuck > 1 ? ` ${stuck}` : ''}`)
+    clickable(approval, () => {
+      const [first] = stuckWorkers(bot)
+      void openWorker(bot, first.worker, first.item)
+    })
+    chips.append(approval)
   }
   if (chips.childElementCount > 0) {
     card.append(chips)
   }
   return labels
+}
+
+/** `PR #41 open · #42 draft`: each number opens its PR in the browser where Orca gives its address. */
+function prLine(className: string, prs: Item['prs']): HTMLElement {
+  const line = element('div', className)
+  const title = element('span', 'title', 'PR ')
+  prs.forEach((pr, i) => {
+    if (i > 0) {
+      title.append(' · ')
+    }
+    const text = `#${pr.ref.split('#').pop()}${pr.state ? ` ${pr.state.toLowerCase()}` : ''}`
+    const url = pr.url
+    if (url && orca.shell) {
+      const number = element('span', 'pr-number', text)
+      number.title = url
+      clickable(number, () => openPr(url))
+      title.append(number)
+    } else {
+      title.append(text)
+    }
+  })
+  line.append(title)
+  return line
 }
 
 /** What a bot's question or handover still waits on, by the bot it went to. */
@@ -319,17 +362,46 @@ function repliesText(decision: Decision): string {
   return decision.replies.map((reply) => `${reply.label}${reply.recommended ? T.recommended : ''}`).join(' · ')
 }
 
-/** One line of the list: a status chip, then the title, cut to one line, whole on hover. */
-function taskLine(className: string, state: string, text: string, full: string, tail = ''): HTMLElement {
+/** One line of the list: a status chip, then the title, cut to one line, whole on hover, and a `mark` after it. */
+function taskLine(className: string, state: string, text: string, full: string, tail = '', mark = ''): HTMLElement {
   const [indent, chip] = className.startsWith('handed ') ? ['handed', className.slice(7)] : ['', className]
   const line = element('li', `task ${indent}`)
   const title = element('span', 'title', text)
   title.title = full
   line.append(element('span', `chip state ${chip}`, state), title)
+  if (mark) {
+    line.append(element('span', 'mark', mark))
+  }
   if (tail) {
     line.append(element('span', 'tail', tail))
   }
   return line
+}
+
+/**
+ * An item in its box, with what belongs to it: its line (💬 while the chat it was made in works),
+ * what it waits on, then the workers it was handed to, waiting at a prompt or working. The box
+ * and its lines open the item; a worker waiting at a prompt opens its terminal.
+ */
+function itemSet(bot: Bot, item: Item): HTMLElement {
+  const target = itemTarget(bot, item)
+  const open = () => openItem(bot, target)
+  const lines = itemLines(item)
+  lines.forEach((line, i) => {
+    const worker = i - (lines.length - item.workers.length)
+    clickable(line, worker >= 0 && item.workers[worker].waiting ? () => openWorker(bot, item.workers[worker], item) : open)
+  })
+  return itemBox(lines, open)
+}
+
+/** A box of lines that belong to one item; a click on the box outside its lines opens `open`. */
+function itemBox(lines: HTMLElement[], open: () => void): HTMLElement {
+  const box = element('li', 'set')
+  const list = element('ul', '')
+  list.append(...lines)
+  box.append(list)
+  clickable(box, open)
+  return box
 }
 
 /** An item, what it waits on, then the workers it was handed to: waiting at a prompt, or working. */
@@ -343,7 +415,7 @@ function itemLines(item: Item): HTMLElement[] {
           ? ['st-working', T.working]
           : ['st-done', T.waiting]
   return [
-    taskLine(state, label, item.title, item.title, item.from ? T.from(item.from) : ''),
+    taskLine(state, label, item.title, item.title, item.from ? T.from(item.from) : '', item.chatWorking ? '💬' : ''),
     ...(item.wait ? [noteLine(`⏳ ${item.wait}`)] : []),
     ...item.workers.map((worker) =>
       taskLine(worker.waiting ? 'handed st-approval' : 'handed st-working', worker.waiting ? T.workerApproval : T.working, worker.title, T.worker(worker.title))
@@ -379,6 +451,7 @@ function drawTasks(): void {
     ...bots.map((bot) => {
       const group = element('div', 'group')
       const name = element('div', 'group-name', bot.name)
+      clickable(name, () => openItem(bot, { botId: bot.id, item: null }))
       group.append(name)
       if (bot.error) {
         name.append(element('span', 'empty', T.unread))
@@ -388,17 +461,26 @@ function drawTasks(): void {
         (item) => (item.status === 'needs_you' && item.snoozedUntil === null) || item.status === 'in_progress'
       )
       const later = bot.items.filter((item) => !now.includes(item))
+      const home = () => openItem(bot, { botId: bot.id, item: null })
       const lines = [
-        ...now.flatMap(itemLines),
+        ...now.map((item) => itemSet(bot, item)),
+        // Mail carries no item: it opens the home of the bot it went to.
         ...bot.mail.map((mail) =>
-          taskLine('st-mail', mail.kind === 'question' ? T.mailAnswer : T.mailHanded, mail.subject, `${mailText(mail)} · ${mail.subject}`, `→ ${mail.to}`)
+          clickable(
+            taskLine('st-mail', mail.kind === 'question' ? T.mailAnswer : T.mailHanded, mail.subject, `${mailText(mail)} · ${mail.subject}`, `→ ${mail.to}`),
+            () => openItem(bot, { botId: mail.toId, item: null })
+          )
         ),
         ...bot.chats.map((chat) => {
           const text = chat.asked || chat.title || T.untitled
-          return taskLine('st-working', T.chatWorking, text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text)
+          return clickable(
+            taskLine('st-working', T.chatWorking, text, [chat.title, chat.asked].filter(Boolean).join(' · ') || text),
+            () => openChat(bot, chat.id)
+          )
         }),
-        ...later.flatMap(itemLines),
-        ...bot.runs.flatMap(runLines)
+        ...later.map((item) => itemSet(bot, item)),
+        // A Run and its gates have no item; the bot coordinates them.
+        ...bot.runs.flatMap(runLines).map((line) => clickable(line, home))
       ]
       if (lines.length === 0) {
         name.append(element('span', 'empty', T.nothingOpen))
@@ -433,7 +515,7 @@ function keyLines(group: HTMLElement, botId: string): void {
     name.dataset.key = botId
   }
   const seen = new Map<string, number>()
-  for (const line of group.querySelectorAll<HTMLElement>('li')) {
+  for (const line of group.querySelectorAll<HTMLElement>('.task')) {
     const text = line.textContent ?? ''
     const count = seen.get(text) ?? 0
     seen.set(text, count + 1)
@@ -490,7 +572,16 @@ function historyLines(bot: Bot): HTMLElement[] {
     return [fold]
   }
   const list = element('ul', 'history')
-  list.append(...read.items.flatMap(historyItemLines))
+  list.append(
+    ...read.items.map((item) => {
+      // A closed item's chat is likely closed too: it opens without saying so.
+      const open = () => openItem(bot, { botId: bot.id, item: item.number })
+      return itemBox(
+        historyItemLines(item).map((line) => clickable(line, open)),
+        open
+      )
+    })
+  )
   return [fold, list]
 }
 
@@ -534,11 +625,18 @@ function prLink(pr: HistoryItem['prs'][number]): HTMLElement {
   link.title = url
   link.addEventListener('click', (event) => {
     event.preventDefault()
-    orca.shell?.openExternal(url).catch((error) => {
-      note.textContent = T.linkFailed(explain(error))
-    })
+    // Only the PR opens, not the item around it.
+    event.stopPropagation()
+    openPr(url)
   })
   return link
+}
+
+/** Opens a PR in the browser; one that will not open says so under the room, and nothing else opens. */
+function openPr(url: string): void {
+  orca.shell?.openExternal(url).catch((error) => {
+    note.textContent = T.linkFailed(explain(error))
+  })
 }
 
 /** When a closed item closed: the time today, the date before that. */
@@ -749,8 +847,8 @@ function fitNames(): void {
 
 /**
  * A card ends at least 2px above the workers standing below it. Where it would reach them, the
- * item's title loses its second line, then lines go from the bottom up: the PRs, what the item
- * waits on, the chat, the mail. The item's title and the chips always stay.
+ * item's title loses its second line, then lines go: the other items' PRs, the item's own, what
+ * the item waits on, the chat, the mail. The item's title in its box and the chips always stay.
  */
 function fitTitles(): void {
   bots.forEach((bot, index) => {
@@ -763,7 +861,7 @@ function fitTitles(): void {
     const top = (cellOrigin(index).y + WORKER_Y - rise) * scale - 2
     const cuts = [
       () => card.querySelector('.two-lines')?.classList.remove('two-lines'),
-      ...['.pr', '.wait', '.chat', '.mail'].map((line) => () => card.querySelector(line)?.remove())
+      ...['.pr-other', '.pr-own', '.wait', '.chat', '.mail'].map((line) => () => card.querySelector(line)?.remove())
     ]
     for (const cut of cuts) {
       if (card.offsetTop + card.offsetHeight <= top) {
@@ -1185,7 +1283,7 @@ function showTip(event: MouseEvent): void {
       ...run.gates.map((gate) => element('div', 'detail', T.decisionGate(gate)))
     )
   }
-  tip.append(element('div', 'hint', T.clickHint))
+  tip.append(element('div', 'hint', bot.items.length > 0 && !bot.error ? T.clickItem : T.clickHome))
   // Over everything, outside the boxes that scroll: under the bot's row, or over it where the
   // panel ends first. The room's box starts right under the summary line, at the panel's left.
   const rowTop = HEADER + cellOrigin(index).y * scale - roomwrap.scrollTop
@@ -1200,27 +1298,133 @@ function hideTip(): void {
   pointer = null
   tip.hidden = true
 }
-// The plugin API cannot pick a chat tab, so a click opens the bot's folder workspace, where its chats run.
-function openWorkspace(event: MouseEvent): void {
+/**
+ * What a click opens in Orca: a bot's home (`item` null), or one of its items, which brings the
+ * chat it was made in to the middle as well. `closedChat` when that chat is closed: Orca then
+ * opens the item alone and says nothing, so the note under the room does.
+ */
+type Target = { botId: string; item: number | null; closedChat?: boolean }
+
+/** An open item of `bot`; its bot's home when Orca gave it no number. */
+function itemTarget(bot: Bot, item: Item): Target {
+  return typeof item.number === 'number' ? { botId: bot.id, item: item.number, closedChat: item.chatClosed === true } : { botId: bot.id, item: null }
+}
+
+/** What a click on a bot's row opens: the item it shows first, or its home when it has none or could not be read. */
+function rowTarget(bot: Bot): Target {
+  const [item] = bot.items
+  return item && !bot.error ? itemTarget(bot, item) : { botId: bot.id, item: null }
+}
+
+/**
+ * What the '○○에게서 N건' chip opens: the item of the bot that handed the first of them over that
+ * it was made for, or that bot's home when its description names none.
+ */
+function parentTarget(bot: Bot): Target {
+  const handed = bot.items.find((item) => item.fromId)
+  if (!handed?.fromId) {
+    return rowTarget(bot)
+  }
+  if (handed.parent === null) {
+    return { botId: handed.fromId, item: null }
+  }
+  const parent = created.find((other) => other.id === handed.fromId)?.items.find((item) => item.number === handed.parent)
+  return { botId: handed.fromId, item: handed.parent, closedChat: parent?.chatClosed === true }
+}
+
+/** The bot's workers stopped at a prompt with their items, the one waiting longest first. */
+function stuckWorkers(bot: Bot): { worker: Item['workers'][number]; item: Item }[] {
+  return bot.items
+    .flatMap((item) => item.workers.filter((worker) => worker.waiting).map((worker) => ({ worker, item })))
+    .sort((a, b) => (a.worker.since ?? Infinity) - (b.worker.since ?? Infinity))
+}
+
+/** Why opening failed, in the panel's words where the worker gives a code. */
+function reason(error: unknown): string {
+  return explain(error).includes(BAD_TARGET) ? T.badTarget : explain(error)
+}
+
+/** Makes an element open something on click, alone: a click on it does not reach the box around it. */
+function clickable(node: HTMLElement, open: () => void): HTMLElement {
+  node.classList.add('go')
+  node.addEventListener('click', (event) => {
+    event.stopPropagation()
+    open()
+  })
+  return node
+}
+
+/** Opens a bot's home or one of its items; when that fails, says why and opens `bot`'s folder workspace instead. */
+async function openItem(bot: Bot, target: Target, said = ''): Promise<void> {
+  try {
+    await orca.plugin.request('office.go', target.item === null ? { botId: target.botId } : { botId: target.botId, item: target.item })
+  } catch (error) {
+    await openWorkspace(bot, (target.item === null ? T.homeFailed : T.itemFailed)(reason(error)))
+    return
+  }
+  if (said || target.closedChat) {
+    note.textContent = said || T.chatClosed
+  }
+}
+
+/** Gives one of the bot's chats its tab; when that fails, says so and opens the bot's folder workspace instead. */
+async function openChat(bot: Bot, chatId: string): Promise<void> {
+  try {
+    await orca.plugin.request('office.chat', { botId: bot.id, chatId })
+  } catch {
+    await openWorkspace(bot, T.chatFailed)
+  }
+}
+
+/**
+ * Shows the terminal a stopped worker runs in. With none to show (a worker that runs in a chat
+ * has none), it opens the worker's item and says so; when the terminal will not show, the bot's
+ * folder workspace.
+ */
+async function openWorker(bot: Bot, worker: Item['workers'][number], item: Item): Promise<void> {
+  try {
+    if (!worker.session) {
+      throw new Error(NO_TERMINAL)
+    }
+    await orca.plugin.request('office.terminal', { session: worker.session })
+  } catch (error) {
+    if (explain(error).includes(NO_TERMINAL)) {
+      await openItem(bot, itemTarget(bot, item), T.noTerminal)
+    } else {
+      await openWorkspace(bot, T.terminalFailed(explain(error)))
+    }
+  }
+}
+
+/** Opens a bot's folder workspace (~/.orca/bots/<folder>) after `said`; says so when that fails too. */
+async function openWorkspace(bot: Bot, said: string): Promise<void> {
+  note.textContent = said
+  try {
+    await orca.plugin.request('office.open', { botId: bot.id })
+  } catch (error) {
+    note.textContent = `${said} ${explain(error).includes(NO_WORKSPACE) ? T.noWorkspace : T.workspaceToo}`
+  }
+}
+
+/** A click on a bot's character, desk, floor, name tag or card. */
+function openRow(event: MouseEvent): void {
   const bot = bots[botUnder(event)]
   if (bot) {
-    orca.plugin.request('office.open', { botId: bot.id }).catch((error) => {
-      note.textContent = explain(error).includes(NO_WORKSPACE) ? T.noWorkspace : T.openFailed(explain(error))
-    })
+    void openItem(bot, rowTarget(bot))
   }
 }
 canvas.addEventListener('pointermove', showTip)
 canvas.addEventListener('pointerleave', hideTip)
-canvas.addEventListener('click', openWorkspace)
-// A name tag takes the pointer to show the whole name on hover; over it the room still shows
-// that bot's tooltip and opens its workspace.
+canvas.addEventListener('click', openRow)
+// A name tag and a card take the pointer, the tag to show the whole name on hover; over them
+// the room still shows that bot's tooltip, and a click on them opens what the bot does.
 function overRoom(event: MouseEvent): MouseEvent {
   const room = canvas.getBoundingClientRect()
   return { offsetX: event.clientX - room.left, offsetY: event.clientY - room.top } as MouseEvent
 }
 labels.addEventListener('pointermove', (event) => showTip(overRoom(event as MouseEvent)))
 labels.addEventListener('pointerleave', hideTip)
-labels.addEventListener('click', (event) => openWorkspace(overRoom(event as MouseEvent)))
+labels.addEventListener('click', (event) => openRow(overRoom(event as MouseEvent)))
 
 /**
  * When the room is taller than its box, the box's edges count the bots whose row is cut off there,

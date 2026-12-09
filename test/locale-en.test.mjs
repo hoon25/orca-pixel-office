@@ -9,7 +9,7 @@ const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.m
 test('in English the panel shows English words, and its menu matches the manifest', async () => {
   const { menu } = await checkWords('en-US', {
     allIdle: 'All idle',
-    calmTip: ['Idle', 'In progress · Tidy the docs', 'Worker working: Write the tests', "Click to open this bot's workspace."],
+    calmTip: ['Idle', 'In progress · Tidy the docs', 'Worker working: Write the tests', "Click to open this bot's top item."],
     calmTasks: ['Working', 'Last 7 days'],
     justNow: 'just now',
     needsOne: 'Needs you 1',

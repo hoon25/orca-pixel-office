@@ -45,10 +45,10 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 
 ## Access it asks for, and what it stores
 
-- **Runs its own code (`trusted-worker`).** Orca has no plugin API for bots yet, so the plugin's worker runs read-only `orca` CLI commands on this computer: `orca bot list`, `bot chats`, `bot item list`, `agent list`, and `orca orchestration worker-show`, `inbox`, `run-list`, `task-list`, `gate-list`. It never changes a bot, an item or an orchestration, and never sends mail. It also reads each bot's `bot.json` and `avatar.png` under `~/.orca/bots/` for the profile pictures and to find the folder a click opens; it does not write or delete any file there.
+- **Runs its own code (`trusted-worker`).** Orca has no plugin API for bots yet, so the plugin's worker reads them with `orca` CLI commands on this computer: `orca bot list`, `bot chats`, `bot item list`, `agent list`, `terminal list`, and `orca orchestration worker-show`, `inbox`, `run-list`, `task-list`, `gate-list`. It never changes a bot, an item or an orchestration, and never sends mail. Only when you click does it open an Orca screen: `orca bot chats open --focus` for a chat tab, `orca terminal switch` for a stopped worker's terminal, and the OS's own link opener (`/usr/bin/open` on macOS, `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler` on Windows, both by full path, and `xdg-open` from PATH on Linux, where it lives in different places) for an `orca://bot/<bot id>` or `orca://bot/<bot id>?botItem=<number>` link, which the plugin API cannot open. The worker builds that link itself from a bot id that must be a UUID and an item number that must be a positive whole number, and runs the opener without a shell, the link as one argument; it opens nothing else. It also reads each bot's `bot.json` and `avatar.png` under `~/.orca/bots/` for the profile pictures and to find the folder a click opens; it does not write or delete any file there.
 - **`agent:read`**: to hear when an agent's status changes and read the bots again right away.
-- **`workspace:read`**: to find a bot's folder workspace (`~/.orca/bots/<folder>`) in Orca's workspace list when you click it. It reads the list only then, and keeps nothing from it.
-- **`workspace:write`**: to open a bot's workspace when you click it. Opening a workspace is the only thing it does with this access.
+- **`workspace:read`**: to find a bot's folder workspace (`~/.orca/bots/<folder>`) in Orca's workspace list when what you clicked could not be opened. It reads the list only then, and keeps nothing from it.
+- **`workspace:write`**: to open that workspace instead. Opening a workspace is the only thing it does with this access.
 - **`settings:own`**: to read and save the plugin's two settings, the theme and the character behind the desk.
 - **`storage:own`**: the plugin keeps three things in its own storage:
   - `seats`: the bot order and the hidden bots you chose, by bot id.
@@ -58,7 +58,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 ### Nothing leaves this computer
 
 - Neither the panel nor the worker makes any network request (no `fetch`, `XMLHttpRequest`, WebSocket or remote image). What they read is drawn in the panel and kept only in the plugin storage above.
-- The one exception is a click: a pull request link in a bot's recent history opens that address in your default browser, and Orca asks first the first time you open a given host.
+- The one exception is a click: a pull request number in a card or a bot's recent history opens that address in your default browser, and Orca asks first the first time you open a given host. The `orca://` links a click opens stay on this computer: the OS hands them to Orca.
 - When the `orca` CLI itself talks to an Orca server (for example a paired computer), that is Orca's own behaviour; the plugin sends nothing of its own.
 - The screenshot kit in `tools/screenshots/` is for development only and the plugin never loads it; it fetches the cover title's font from Google Fonts.
 
@@ -69,7 +69,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 - **Waiting time**: once an item has waited on you for 30 minutes, the name tag says for how long; from 2 hours it turns red.
 - **Orca details**: the questions and reply choices an item asks, what a waiting item waits on, items you snoozed, questions and handovers between bots still unanswered, and the progress of orchestration Runs with their open decision gates.
 - **Recent history**: a fold per bot under the room lists what it closed in the last 7 days, with worker reports and pull requests.
-- **Click a bot** (its character or name tag) to open its folder workspace (`~/.orca/bots/<folder>`), where its chats run, even if it has never chatted. If Orca lists no such workspace, or cannot open it, the note under the room says why.
+- **Click to open what you see.** A bot (character, desk, name tag, card) opens its first item: Orca shows the chat the item was made in, with the item in the right sidebar; a bot with no open item opens its home. In the card, the item's title opens that item, a PR number its page, "1 from Juno" the item it was handed over for, and the approval chip the stopped worker's terminal. In the list under the room each line opens its own: a bot's name its home, an item (and its box, what it waits on, its working workers) the item, a chat with no item its tab, mail the home of the bot it went to, a Run its bot's home, a closed item in the last 7 days that item. An item and what belongs to it sit in one box; a 💬 after its title means the chat it was made in is working. When the item's chat is closed, Orca opens the item alone, and the note under the room says so. When something will not open, the note says why and the bot's folder workspace (`~/.orca/bots/<folder>`) opens instead.
 - **Themes** keep every chip and card at a contrast of at least 4.5:1. The "character behind the desk" setting swaps the pixel person for each bot's profile picture.
 - **A gear menu in the panel** changes the theme and the character, and reorders or hides bots. The same two settings are also in Orca's Settings → Plugins → Pixel Office.
 
@@ -95,7 +95,7 @@ How each state, chip and line is worked out, with more pictures, is in [docs/how
 
 ## Limitations
 
-- A click opens the bot's workspace, not a particular chat tab: the plugin API cannot choose a chat tab.
+- Item numbers belong to each computer, so the item links work for the bots on this one only. Mail carries no item, so a mail line opens the receiving bot's home. A worker that runs in a chat, not a terminal, has no terminal to show: clicking it opens its item. Only macOS was tried; Linux and Windows use their own link openers untested.
 - Work handed over only by mail shows on the sender's row until the other bot picks it up; after that, only handovers made as items (`orca bot item add --for bot:<name>`) show.
 - Scheduled and watching automations (`orca automations`) are not shown.
 - Profile pictures come from Orca's bot folders (`~/.orca/bots/*/avatar.png`), which is not an official API, so a change in Orca may hide them. A bot without a readable picture shows its name only.

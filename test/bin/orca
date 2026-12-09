@@ -23,7 +23,7 @@ function answer() {
     case 'orchestration inbox':
       return { messages: state.messages ?? [] }
     case 'orchestration run-list':
-      return { runs: [] }
+      return { runs: state.runs ?? [] }
     case 'bot chats':
       // A bot named in `unreadable` cannot be read.
       return state.unreadable?.includes(flag('--bot')) ? null : { chats: state.chats[flag('--bot')] ?? [] }
@@ -37,7 +37,20 @@ function answer() {
     }
     case 'orchestration worker-show':
       return { dispatch: state.dispatches[flag('--dispatch')] }
+    case 'orchestration task-list':
+      return { tasks: state.tasks?.[flag('--run')] ?? [] }
+    case 'orchestration gate-list':
+      return { gates: [] }
+    // A failure the state names (`chatOpenFails`, `terminalFails`) comes back as Orca's error.
+    case 'terminal list':
+      return { terminals: state.terminals ?? [] }
+    case 'terminal switch':
+      return state.terminalFails ? null : { switched: true }
     default:
+      // `bot chats open <chat id>`: the id is part of the command.
+      if (command.startsWith('bot chats open ')) {
+        return state.chatOpenFails ? null : { opened: true }
+      }
       return null
   }
 }
