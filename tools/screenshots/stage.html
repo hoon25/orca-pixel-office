@@ -22,12 +22,12 @@
       [['#e5484d', 'needs you'], ['#2fa36b', 'working'], ['#8fa0b8', 'done'], ['#4a4d57', 'idle']].map(([c, s]) => `<i style="background:${c}"></i><span>${s}</span>`).join('') + '</div>'
     document.body.append(t)
   }
-  // p = theme:width[:scene[:character]] joined by commas
+  // p = theme:width[:scene[:character]] joined by commas; ui = dark (default) or light, Orca's look
   for (const spec of q.get('p').split(',')) {
     const [theme, width, scene = 'main', character = 'pixel'] = spec.split(':')
     const f = document.createElement('iframe')
     f.style.width = width + 'px'; f.style.height = (q.get('h') || 758) + 'px'
-    f.src = `panel.html?theme=${theme}&scene=${scene}&character=${character}&lang=${q.get('lang') || 'en'}`
+    f.src = `panel.html?theme=${theme}&scene=${scene}&character=${character}&lang=${q.get('lang') || 'en'}&ui=${q.get('ui') || 'dark'}`
     document.body.append(f)
   }
   // Screen coordinates of a point inside frame i, or of the middle of a selector there.

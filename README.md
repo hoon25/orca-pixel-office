@@ -10,7 +10,7 @@ A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. Every bot ge
 - **Workers on the floor.** Each worker a bot dispatched stands beside its desk in a hard hat. One stopped at a permission prompt or a question gets its own ❗.
 - **The details on hover.** A tooltip shows the open items, their pull requests, and the question the bot is asking you.
 - **A list under the room.** Every bot's open work, plus what it closed in the last seven days.
-- **Four themes.** Office, night office, cafe and workshop. Show pixel people or your bots' own profile images.
+- **Five themes.** Office (New), the default, which follows Orca's light or dark look; Office (Classic), the office as it was drawn before; night office, cafe and workshop. Show pixel people or your bots' own profile images.
 - **Your seating plan.** Reorder bots or hide the ones you do not want to see.
 
 Demo videos and updates: Instagram [@pixeloffice.bots](https://www.instagram.com/pixeloffice.bots/)
@@ -113,10 +113,10 @@ orca plugin types . && npx -p typescript tsc -p .   # type check
 orca plugin dev unload .
 ```
 
-There is no build step: Orca transpiles `src/*.ts` when the panel opens and reloads on save. With an installed copy enabled as well you get two panels, so disable one. To add a theme, add an entry to `src/themes.ts`, its names to `src/strings.ts`, and its key and label to the `theme` setting in `orca-plugin.json`.
+There is no build step: Orca transpiles `src/*.ts` when the panel opens and reloads on save. With an installed copy enabled as well you get two panels, so disable one. To add a theme, add an entry to `src/themes.ts`, its names to `src/strings.ts`, and its key and label to the `theme` setting in `orca-plugin.json`. Office (New) draws its own room in `src/surface.ts` and has its own CSS in `panel.html` under `data-look='surface'`; the other themes share `src/scene.ts`.
 
 The store pictures in `assets/` are taken with made-up bots by `tools/screenshots/` (Node 22.13+ and Google Chrome): `node tools/screenshots/build.mjs . <site>`, serve `<site>` on port 8765, then `node tools/screenshots/shoot.mjs tools/screenshots/plan.json`. Details are in [tools/screenshots/README.md](tools/screenshots/README.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Every sprite is drawn in code in `src/sprites.ts`; no outside art is used.
+MIT. See [LICENSE](LICENSE). Every sprite is drawn in code in `src/sprites.ts` and `src/surface.ts`; no outside art is used. Office (New) uses the IBM Plex Sans and Lilex fonts in `assets/fonts/`, under the SIL Open Font License 1.1 (`assets/fonts/LICENSE-*.txt`).

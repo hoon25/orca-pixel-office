@@ -130,10 +130,13 @@ The gear menu's last line opens the bot list. Each bot has its seat number, name
 
 ## Themes
 
-Themes change the walls, floor, props and desk colours, and the colours of name tags, cards, tooltips and chips. Characters, bubbles and blinking are the same in every theme. The panel's own background and plain list text follow Orca's colours.
+Themes change the walls, floor, props and desk colours, and the colours of name tags, cards, tooltips and chips. Characters, bubbles and blinking are the same in every theme except Office (New). The panel's own background and plain list text follow Orca's colours.
+
+- Office (New), the default, draws its own room (`src/surface.ts`): a plain floor, under each desk a seat plate that is red while the bot needs you and only an outline while it idles, and a person facing you in front of a chair back in the bot's own colour, which also marks its name tag, its workers' hats and its group in the list. Its colours come in a pair and follow Orca's light or dark look (the `light`/`dark` class on `<html>` and the `theme` event). Its cards float, an item's lines are tied by a status bar, only the needs-you chip is filled, the emoji are drawn as line icons, and the text is IBM Plex Sans and Lilex (Latin; Korean uses the system font). With bot images, the image sits in the chair back, dimmed while the bot idles, with a low laptop and white-gloved hands in front, and the name tag drops its small copy.
+- The `theme` value `office` is Office (New); the office drawn before it is `classic`, Office (Classic). An `office` saved before, no value, and a value the panel does not know all open Office (New).
 
 - Floors stay quiet: the two floor colours are within a luminance ratio of 1.08, with only 1 px seams or dots.
-- Props belong to the place: windows and a whiteboard in the office, a moonlit window in the night office, white tiles, hanging plants and a letter board in the cafe, a forest campsite with a tent, bunting and a lantern in the workshop.
+- Props belong to the place: windows, a work board and a book shelf in Office (New), windows and a whiteboard in Office (Classic), a moonlit window in the night office, white tiles, hanging plants and a letter board in the cafe, a forest campsite with a tent, bunting and a lantern in the workshop.
 - Every chip and card text keeps at least 4.5:1 contrast with its background.
 - The settings menu shows the current value with ✓ and a swatch of each theme. A pick applies at once and the menu stays open; Esc or a click outside closes it. It works from the keyboard (Tab, Enter, arrow keys). Orca's Settings → Plugins → Pixel Office holds the same values, and either place updates the other.
 - "Behind the desk": the pixel person (default) or the bot's profile picture, cut to its centre square and drawn at screen resolution, behind the laptop and mug. Bots without a readable picture get the pixel person.
@@ -156,6 +159,7 @@ Themes change the walls, floor, props and desk colours, and the colours of name 
 panel.html        the panel page: canvases, tooltip, styles
 src/panel.ts      asks the worker for the bots; draws the summary, name tags, cards, list, history, tooltip and gear menu
 src/scene.ts      draws the room and the bots on a small grid
+src/surface.ts    draws Office (New)'s own room and bots on the same grid
 src/themes.ts     colours and props per theme
 src/sprites.ts    the pixel drawings and their colours
 src/protocol.ts   the types the panel and the worker exchange

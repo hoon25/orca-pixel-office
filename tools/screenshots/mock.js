@@ -7,6 +7,8 @@ document.write('<script src="data.js"><\/script><script src="avatars.js"><\/scri
     ? { background: '#1c1d21', foreground: '#e3e4e8', 'muted-foreground': '#9a9ca5', border: '#3a3b42', popover: '#2a2b31', 'popover-foreground': '#e3e4e8', accent: '#ffffff18', ring: '#7fb8ff' }
     : { background: '#ffffff', foreground: '#1f2328', 'muted-foreground': '#6b7280', border: '#d5d8de', popover: '#ffffff', 'popover-foreground': '#1f2328', accent: '#0000000f', ring: '#3b82f6' }
   for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(`--orca-${k}`, v)
+  // Orca keeps its look as a class on <html>; Office (New) follows it.
+  document.documentElement.classList.add(dark ? 'dark' : 'light')
   const settings = { theme: q.get('theme') || 'office', character: q.get('character') || 'pixel' }
   const listeners = []
   const store = new Map()

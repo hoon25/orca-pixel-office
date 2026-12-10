@@ -14,7 +14,7 @@ test('in Korean the panel shows the Korean words', async () => {
     gear: '설정',
     settingsLabel: 'Pixel Office 설정',
     menu: [
-      { title: '테마', rows: ['기본 사무실 ✓', '야간 사무실', '카페', '워크샵'] },
+      { title: '테마', rows: ['기본 사무실(NEW) ✓', '기본 사무실(클래식)', '야간 사무실', '카페', '워크샵'] },
       { title: '책상 뒤 캐릭터', rows: ['픽셀 사람 ✓', '봇 이미지'] }
     ],
     seats: '봇 순서와 숨김'

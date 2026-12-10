@@ -1,6 +1,7 @@
 // The room's looks, one entry per theme: wall, floor, what hangs on the wall, the sprite colors a
-// theme repaints, and the colors of the panel's cards and status chips. The people and bubbles look
-// the same in every theme.
+// theme repaints, and the colors of the panel's cards and status chips. In the themes scene.ts
+// draws, the people and bubbles look the same in every theme. Office (New) draws its own room
+// (src/surface.ts) and comes in a pair of colors, for Orca's light and dark looks.
 // To add a theme: add an entry here and its key and label to `contributes.settings` in orca-plugin.json.
 //
 // Every theme follows the same rules:
@@ -9,11 +10,15 @@
 // - What hangs on the wall belongs to that place; no office prop recolored.
 // - Cards and chips come from the theme, and every text in them is 4.5:1 or more against its background.
 import { drawSprite, PLANT, rect, type Palette } from './sprites'
+import type { SurfaceTheme } from './surface'
 
 /** A status chip: its background and its text. */
 export type Chip = { bg: string; fg: string }
 
-export type Theme = {
+export type Theme = PixelTheme | SurfaceTheme
+
+/** A theme drawn by scene.ts: its walls, floor and props over the shared people and desks. */
+export type PixelTheme = {
   /** The wall, the trim line above the skirting, and the skirting. */
   wall: string
   trim: string
@@ -50,7 +55,7 @@ function board(ctx: CanvasRenderingContext2D, width: number, frame: string, surf
 }
 
 /** A 1-pixel seam along the top and left edge of every 16-pixel floor tile. */
-function seams(color: string): Theme['paintFloor'] {
+function seams(color: string): PixelTheme['paintFloor'] {
   return (ctx, width, top, bottom) => {
     for (let y = top; y < bottom; y += 16) {
       rect(ctx, color, 0, y, width, 1)
@@ -67,8 +72,194 @@ function gaps(width: number): number[] {
   return [Math.floor((34 + mid - 5) / 2) - 3, Math.floor((mid + 5 + width - 42) / 2) - 3]
 }
 
+/**
+ * Office (New): the same daytime office in Orca's light and dark looks, on low-saturation grey-blue
+ * steps. Hair and skin by seat are the same in both.
+ */
+const PEOPLE: readonly Palette[] = [
+  { H: '#2b2330', h: '#4a3d52', S: '#f0c8a0', s: '#d9a77f' },
+  { H: '#8a5530', h: '#a97047', S: '#f6d9be', s: '#e0b896' },
+  { H: '#1f2230', h: '#3d4358', S: '#d9a37a', s: '#bf8760' },
+  { H: '#c9a25a', h: '#e0c080', S: '#f0c8a0', s: '#d9a77f' },
+  { H: '#9aa0ad', h: '#bcc1cc', S: '#c58c62', s: '#a87048' }
+]
+
+const OFFICE_LIGHT: SurfaceTheme = {
+  scene: 'surface',
+  wall: '#f3f4f6',
+  wallLine: '#d3d7de',
+  base: '#c6cad3',
+  skirting: '#c6cad3',
+  floor: ['#e6e8ec', '#dee1e7'],
+  flashRow: '#f8cfd066',
+  seat: '#eeeff3',
+  seatLine: '#cdd1d9',
+  seatLineOff: '#d9dce2',
+  needsSeat: '#fbe4e4',
+  needsLine: '#e3a0a4',
+  needsSeatHot: '#f8c9cb',
+  needsLineHot: '#c4352f',
+  frame: '#b9bfca',
+  sill: '#a8aebb',
+  sky: ['#b9d7f5', '#d8eafb'],
+  cloud: '#ffffff',
+  id: ['#5b8fd9', '#8f72cf', '#cf9440', '#3fa596', '#cf7397'],
+  idDeep: ['#4474bd', '#7458b3', '#b07a2b', '#2c877a', '#b0587c'],
+  people: PEOPLE,
+  ink: {
+    E: '#20222b',
+    M: '#a8563f',
+    C: '#ffffff',
+    c: '#d5d9e0',
+    D: '#d9c4a8',
+    d: '#b89f80',
+    f: '#8d93a1',
+    P: '#596076',
+    p: '#2a2e3a',
+    L: '#6b7183',
+    l: '#bcd6ff',
+    m: '#4d5463',
+    W: '#ffffff',
+    w: '#c2c7d1',
+    G: '#4f9a72',
+    g: '#3a7a58',
+    T: '#a8aebb',
+    n: '#8d93a1',
+    Y: '#f2b84b',
+    a: '#5b8fd9',
+    b: '#cf9440',
+    R: '#d1434a',
+    X: '#ffffff',
+    V: '#2e9455',
+    U: '#ffffff',
+    B: '#a8aebb',
+    Z: '#7d8492',
+    spark: '#2a2e3a88'
+  },
+  lightOff: '#8d93a1',
+  board: '#ffffff',
+  note: '#d3d7de',
+  veil: '#e6e8eca6',
+  glove: '#ffffff',
+  card: { bg: '#ffffff', border: '#d0d4dc', fg: '#1f2330', muted: '#5a6172' },
+  chips: {
+    needs: { bg: '#c4352f', fg: '#ffffff' },
+    working: { bg: '#e3f2e6', fg: '#1f6b3a' },
+    done: { bg: '#eef0f3', fg: '#4d5463' }
+  },
+  vars: {
+    'tag-fg': '#1f2330',
+    'tag-muted': '#5a6172',
+    'needs-ink': '#b3261e',
+    'needs-line': '#e3a0a4',
+    'working-ink': '#2e9455',
+    'working-line': '#b9dcc2',
+    'done-line': '#d0d4dc',
+    accent: '#2f5fd0',
+    'room-line': '#d3d7de',
+    'list-surface': '#f7f8fa',
+    'list-line': '#e1e4ea',
+    'list-guide': '#b9bfca',
+    'shade-1': '#00000008',
+    'shade-2': '#0000001a',
+    'id-0': '#5b8fd9',
+    'id-1': '#8f72cf',
+    'id-2': '#cf9440',
+    'id-3': '#3fa596',
+    'id-4': '#cf7397'
+  }
+}
+
+const OFFICE_DARK: SurfaceTheme = {
+  scene: 'surface',
+  wall: '#1e2026',
+  wallLine: '#343741',
+  base: '#17181c',
+  skirting: '#343741',
+  floor: ['#262930', '#2b2e36'],
+  flashRow: '#3a2a3166',
+  seat: '#2b2e36',
+  seatLine: '#3d414c',
+  seatLineOff: '#30333c',
+  needsSeat: '#3d2a31',
+  needsLine: '#8a4650',
+  needsSeatHot: '#5a2f38',
+  needsLineHot: '#e5606a',
+  frame: '#3d414c',
+  sill: '#4a4f5c',
+  sky: ['#3b5a86', '#5273a3'],
+  cloud: '#a9bcd6',
+  id: ['#7aa8e6', '#a98fe0', '#d9a55f', '#5cbcae', '#de8fae'],
+  idDeep: ['#5a86c2', '#8870bf', '#b78641', '#3f9b8e', '#bd6f8d'],
+  people: PEOPLE,
+  ink: {
+    E: '#20222b',
+    M: '#a8563f',
+    C: '#e9ecf1',
+    c: '#c3c8d2',
+    D: '#9b8670',
+    d: '#6e5e4f',
+    f: '#4a4f5c',
+    P: '#596076',
+    p: '#c9ced9',
+    L: '#454a59',
+    l: '#7fb0ff',
+    m: '#30333d',
+    W: '#f0f2f5',
+    w: '#b8bdc9',
+    G: '#4f9a72',
+    g: '#3a7a58',
+    T: '#8f95a3',
+    n: '#8f95a3',
+    Y: '#ffd98a',
+    a: '#7aa8e6',
+    b: '#d9a55f',
+    R: '#e5606a',
+    X: '#ffffff',
+    V: '#5fc082',
+    U: '#2f323b',
+    B: '#596076',
+    Z: '#8a90a3',
+    spark: '#ffffffaa'
+  },
+  lightOff: '#5c6274',
+  board: '#252830',
+  note: '#454a57',
+  veil: '#262930a6',
+  glove: '#f0f2f5',
+  card: { bg: '#2f323b', border: '#454a57', fg: '#e6e9f0', muted: '#a3a9b8' },
+  chips: {
+    needs: { bg: '#e87f87', fg: '#1b0c0f' },
+    working: { bg: '#1f3329', fg: '#8fd4a4' },
+    done: { bg: '#2e313a', fg: '#b4bac8' }
+  },
+  vars: {
+    'tag-fg': '#e6e9f0',
+    'tag-muted': '#a3a9b8',
+    'needs-ink': '#f08a90',
+    'needs-line': '#8a4650',
+    'working-ink': '#5fc082',
+    'working-line': '#2f5540',
+    'done-line': '#454a57',
+    accent: '#7fb0ff',
+    'room-line': '#343741',
+    'list-surface': '#212329',
+    'list-line': '#30333b',
+    'list-guide': '#4a4f5c',
+    'shade-1': '#0000000f',
+    'shade-2': '#0000001f',
+    'id-0': '#7aa8e6',
+    'id-1': '#a98fe0',
+    'id-2': '#d9a55f',
+    'id-3': '#5cbcae',
+    'id-4': '#de8fae'
+  }
+}
+
 export const THEMES = {
-  office: {
+  office: OFFICE_LIGHT,
+  // The office as it was drawn before Office (New): kept under its own key, since `office` is now the new one.
+  classic: {
     wall: '#ece5d8',
     trim: '#ddd4c3',
     skirting: '#8b7b6b',
@@ -283,7 +474,15 @@ export const THEMES = {
 
 type ThemeId = keyof typeof THEMES
 
-/** The theme the `theme` setting names, or the office when it names none we know. */
-export function themeFor(id: unknown): Theme {
-  return typeof id === 'string' && Object.hasOwn(THEMES, id) ? THEMES[id as ThemeId] : THEMES.office
+/** The colors a theme takes while Orca's look is dark, for the themes that follow it. */
+const DARK: Partial<Record<ThemeId, Theme>> = { office: OFFICE_DARK }
+
+/**
+ * The theme the `theme` setting names, or Office (New) when it names none we know, in Orca's dark
+ * look when `dark`. `office` was the old office's key until Office (New) took it, so those who
+ * picked the old office open the new one too; the old one is `classic` now.
+ */
+export function themeFor(id: unknown, dark = false): Theme {
+  const key = typeof id === 'string' && Object.hasOwn(THEMES, id) ? (id as ThemeId) : 'office'
+  return (dark && DARK[key]) || THEMES[key]
 }

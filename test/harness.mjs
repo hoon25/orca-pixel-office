@@ -159,12 +159,14 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
   const room = new FakeElement('canvas')
   const desks = new FakeElement('canvas')
   Object.assign(byId, { room, desks })
+  let look = 'light'
   globalThis.document = {
     getElementById: (id) => byId[id],
     querySelector: () => null,
     createElement: (tag) => new FakeElement(tag),
     activeElement: null,
-    documentElement: { style: { setProperty() {} } },
+    // Orca keeps its look as a `light` or `dark` class on <html>; `setOrcaLook` changes it.
+    documentElement: { style: { setProperty() {} }, dataset: {}, classList: { contains: (name) => name === look } },
     hidden: false,
     addEventListener: (event, handler) => {
       documentListeners[event] = handler
@@ -342,6 +344,11 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
         tasks: byId.tasks.textContent
       }
     },
+    /** Switches Orca between its `light` and `dark` looks, as the host does: the class first, then the `theme` event. */
+    async setOrcaLook(next) {
+      look = next
+      await panel.emit('theme', { colorScheme: next })
+    },
     /** Whether the last frame drew a row's blinking floor, over the next blink-lit frames. */
     async flashing() {
       let seen = false
@@ -349,7 +356,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       for (let i = 0; i < 6; i++) {
         room.calls = []
         await panel.advance(160)
-        seen ||= room.calls.some(([color]) => color === '#f4a3a6')
+        // The blink of the themes scene.ts draws, and of Office (New) in Orca's light and dark looks.
+        seen ||= room.calls.some(([color]) => ['#f4a3a6', '#f8cfd066', '#3a2a3166'].includes(color))
       }
       return seen
     },
