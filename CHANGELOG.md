@@ -2,7 +2,7 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
-## Unreleased
+## 1.2.0 (2026-12-10)
 
 - ⌥O (Alt+O on Linux and Windows) runs the new Open Pixel Office command, which shows the panel in the right sidebar; it does not close it. Bind another key in Orca's Settings → Keyboard shortcuts → Plugins.
 
