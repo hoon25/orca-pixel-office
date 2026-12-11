@@ -1,5 +1,5 @@
 // Over a background photo, a bot shown as its profile image has no chair behind the image and,
-// asleep, no square veil over it (panel.html fades the image itself), and a sleeping bot's Zzz has
+// asleep, no square veil over it (the image shows as clearly as an awake one's), and a sleeping bot's Zzz has
 // no plate: each letter has a one-pixel shadow right of and under it instead, never a filled square
 // round it. Without a photo all is as before.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -81,7 +81,6 @@ test('over a photo the profile image has no chair or veil square and the Zzz no 
   assert.ok(over.filter(([color]) => color === LETTER_LINE).every(([, , , width, height]) => width === 1 && height === 1))
   assert.equal(boxed(over), false)
   assert.equal(over.some(([color]) => color === VEIL), false)
-  assert.ok(panel.byId.portraits.children[0].classList.contains('asleep'))
 
   // The photo removed: the chair is back, and the Zzz has neither plate nor shadow.
   await panel.setInStorage('background', null)

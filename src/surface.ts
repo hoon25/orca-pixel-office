@@ -359,8 +359,8 @@ function drawBot(
     // The panel puts the profile image in front of the chair back, between the back layer and
     // this one; this layer only paints over it: a veil of the floor while the bot idles, and the
     // corners cut round in the floor's color, as inside the chair. The image itself is never painted.
-    // Over a photo the panel's CSS cuts the corners and fades the idle image instead, so no floor
-    // color shows round or over it.
+    // Over a photo the panel's CSS cuts the corners instead and an idle image is not veiled, so no
+    // floor color shows round or over it.
     if (asleep && !photo) {
       rect(ctx, t.veil, x + 16, y + SURFACE_PORTRAIT_Y, PORTRAIT, PORTRAIT)
     }
