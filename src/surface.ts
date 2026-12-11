@@ -2,7 +2,8 @@
 // The room is one surface with one-pixel lines: a plain floor, and under every desk a seat plate a
 // step lighter that tells the bot's state (red when it needs its owner, only an outline while it
 // idles). A person sits facing you in front of a chair back in the bot's own color; the same color
-// marks its name tag, its workers' hats and its group in the list. The rows, the name tag and the
+// marks its name tag, its workers' hats and its group in the list. A profile image sits in a
+// neutral chair instead, so no seat color frames it. The rows, the name tag and the
 // workers stand where scene.ts puts them, so the panel lays out the same in every theme.
 // The colors come in a pair, for Orca's light and dark looks (see themes.ts).
 import type { Bot } from './protocol'
@@ -226,7 +227,8 @@ export function drawSurfaceBack(
   width: number,
   height: number,
   lit: readonly number[],
-  t: SurfaceTheme
+  t: SurfaceTheme,
+  portraits: readonly boolean[]
 ): void {
   rect(back, t.wall, 0, 0, width, WALL)
   windowAt(back, t, 6)
@@ -248,11 +250,17 @@ export function drawSurfaceBack(
   for (const index of lit) {
     rect(back, t.flashRow, 0, cellOrigin(index).y, width, ROW)
   }
-  // The chair backs are on this layer too: a profile image goes between this layer and the front,
-  // so one with a clear background sits in the chair, and a square photo keeps a pixel of chair
-  // around it. For a pixel person the front layer paints the same chair again.
+  // The chair backs are on this layer too: a profile image goes between this layer and the front.
+  // Behind an image the chair is only a neutral line around the floor's color, so the image keeps
+  // its own colors and no seat color frames it; the seat color stays in the name tag's dot. For a
+  // pixel person the chair is in the seat's color, and the front layer paints it again.
   for (let i = 0; i < botCount; i++) {
-    round(back, t.id[i % t.id.length], 15, cellOrigin(i).y + 5, 18, 21, 3)
+    const y = cellOrigin(i).y + 5
+    if (portraits[i]) {
+      plate(back, t.seatLine, t.floor[0], 15, y, 18, 21, 3)
+    } else {
+      round(back, t.id[i % t.id.length], 15, y, 18, 21, 3)
+    }
   }
 }
 
@@ -314,7 +322,7 @@ function drawBot(
   if (portrait) {
     // The panel puts the profile image in front of the chair back, between the back layer and
     // this one; this layer only paints over it: a veil of the floor while the bot idles, and the
-    // corners cut round in the chair's color. The image itself is never painted.
+    // corners cut round in the floor's color, as inside the chair. The image itself is never painted.
     if (asleep) {
       rect(ctx, t.veil, x + 16, y + SURFACE_PORTRAIT_Y, PORTRAIT, PORTRAIT)
     }
@@ -325,7 +333,7 @@ function drawBot(
     ]) {
       for (const cx of [dx, PORTRAIT - 1 - dx]) {
         for (const cy of [dy, PORTRAIT - 1 - dy]) {
-          rect(ctx, p.I, x + 16 + cx, y + SURFACE_PORTRAIT_Y + cy, 1, 1)
+          rect(ctx, t.floor[0], x + 16 + cx, y + SURFACE_PORTRAIT_Y + cy, 1, 1)
         }
       }
     }

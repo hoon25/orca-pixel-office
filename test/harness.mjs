@@ -182,9 +182,16 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       windowListeners[event] = handler
     }
   }
+  // An image counts as loaded once it has a `src`, as a `data:` URL soon does in the browser.
   globalThis.Image = class extends FakeElement {
     constructor() {
       super('img')
+    }
+    get complete() {
+      return Boolean(this.src)
+    }
+    get naturalWidth() {
+      return this.src ? 128 : 0
     }
   }
 

@@ -894,18 +894,20 @@ function fitTitles(): void {
 }
 
 /** What the room at the back shows now; null once it must be painted again. */
-let roomDrawn: { theme: Theme; rows: number; width: number; lit: string } | null = null
+let roomDrawn: { theme: Theme; rows: number; width: number; lit: string; seated: string } | null = null
 
 /** Paints the bots every step; the room behind them only when its size, theme or blinking floors change. */
 function draw(): void {
   renderClock()
   const flashing = new Set(flashUntil.keys())
   const lit = litRows(bots, tick, flashing)
-  const shown = { theme, rows: bots.length, width, lit: lit.join(' ') }
+  // Office (New) paints the chair behind a profile image on the back layer, so it changes with them.
+  const seatedRows = bots.map((bot) => portrait(bot) !== null)
+  const shown = { theme, rows: bots.length, width, lit: lit.join(' '), seated: seatedRows.map(Number).join('') }
   // Office (New) draws its own room (src/surface.ts); the other themes share scene.ts's.
   if (!roomDrawn || (Object.keys(shown) as (keyof typeof shown)[]).some((key) => shown[key] !== roomDrawn?.[key])) {
     if ('scene' in theme) {
-      drawSurfaceBack(roomCtx, bots.length, width, tall, lit, theme)
+      drawSurfaceBack(roomCtx, bots.length, width, tall, lit, theme, seatedRows)
     } else {
       drawBack(roomCtx, bots.length, width, tall, lit, theme)
     }
