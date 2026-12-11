@@ -29,7 +29,8 @@ import {
   WORKER_Y
 } from './scene'
 import { T } from './strings'
-import { themeFor, THEMES, type Theme } from './themes'
+import { drawSurfaceBack, drawSurfaceFront, SURFACE_PORTRAIT_Y } from './surface'
+import { themeFor, type Theme } from './themes'
 
 const ACTIVITY_LABEL: Record<Activity, string> = T.activity
 const STATUS_LABEL: Record<Item['status'], string> = T.status
@@ -114,7 +115,7 @@ let width = 96
 let tall = 0
 let tick = 0
 /** The room's looks, from the `theme` setting. */
-let theme = themeFor(null)
+let theme = themeFor(null, orcaDark())
 /** From the `character` setting: whether bots sit behind their desks as their profile images. */
 let showImages = false
 /**
@@ -135,10 +136,27 @@ function avatarKey(bot: Bot): string {
   return `${bot.id}:${bot.avatar}`
 }
 
+/** The color emoji that start some lines, by the line icon Office (New) draws in their place. */
+const ICONS: Record<string, string> = { '✉️': 'mail', '💬': 'chat', '⏳': 'wait', '❗': 'alert', '💤': 'snooze' }
+const LEADING_ICON = /^(✉️|💬|⏳|❗|💤) ?/u
+
+/**
+ * An element with its text. A text that starts with one of `ICONS` keeps that emoji in a span of
+ * its own, which Office (New) draws as a line icon (panel.html) and the other themes leave as it is.
+ */
 function element(tag: string, className: string, text = ''): HTMLElement {
   const node = document.createElement(tag)
   node.className = className
-  node.textContent = text
+  const icon = LEADING_ICON.exec(text)
+  if (icon) {
+    const mark = document.createElement('span')
+    mark.className = `ic ic-${ICONS[icon[1]]}`
+    mark.textContent = icon[0]
+    const rest = text.slice(icon[0].length)
+    node.append(mark, ...(rest ? [rest] : []))
+  } else {
+    node.textContent = text
+  }
   return node
 }
 
@@ -208,6 +226,8 @@ function cardLine(className: string, icon: string, text: string): HTMLElement {
 function rowLabels(bot: Bot, index: number): HTMLElement[] {
   const { y } = cellOrigin(index)
   const tag = box('tag', 0, y + LABEL_Y, CELL * scale)
+  // Office (New) marks the name with the seat's color (panel.html).
+  tag.dataset.seat = String(index % 5)
   const name = element('div', 'name')
   name.title = bot.name
   name.append(element('span', 'who', bot.name))
@@ -448,8 +468,9 @@ function runLines(run: Run): HTMLElement[] {
  */
 function drawTasks(): void {
   tasks.replaceChildren(
-    ...bots.map((bot) => {
+    ...bots.map((bot, index) => {
       const group = element('div', 'group')
+      group.dataset.seat = String(index % 5)
       const name = element('div', 'group-name', bot.name)
       clickable(name, () => openItem(bot, { botId: bot.id, item: null }))
       group.append(name)
@@ -873,19 +894,31 @@ function fitTitles(): void {
 }
 
 /** What the room at the back shows now; null once it must be painted again. */
-let roomDrawn: { theme: Theme; rows: number; width: number; lit: string } | null = null
+let roomDrawn: { theme: Theme; rows: number; width: number; lit: string; seated: string } | null = null
 
 /** Paints the bots every step; the room behind them only when its size, theme or blinking floors change. */
 function draw(): void {
   renderClock()
   const flashing = new Set(flashUntil.keys())
   const lit = litRows(bots, tick, flashing)
-  const shown = { theme, rows: bots.length, width, lit: lit.join(' ') }
+  // Office (New) paints the chair behind a profile image on the back layer, so it changes with them.
+  const seatedRows = bots.map((bot) => portrait(bot) !== null)
+  const shown = { theme, rows: bots.length, width, lit: lit.join(' '), seated: seatedRows.map(Number).join('') }
+  // Office (New) draws its own room (src/surface.ts); the other themes share scene.ts's.
   if (!roomDrawn || (Object.keys(shown) as (keyof typeof shown)[]).some((key) => shown[key] !== roomDrawn?.[key])) {
-    drawBack(roomCtx, bots.length, width, tall, lit, theme)
+    if ('scene' in theme) {
+      drawSurfaceBack(roomCtx, bots.length, width, tall, lit, theme, seatedRows)
+    } else {
+      drawBack(roomCtx, bots.length, width, tall, lit, theme)
+    }
     roomDrawn = shown
   }
-  drawFront(ctx, bots, width, tick, flashing, theme, (bot) => portrait(bot) !== null)
+  const seated = (bot: Bot) => portrait(bot) !== null
+  if ('scene' in theme) {
+    drawSurfaceFront(ctx, bots, width, tick, flashing, theme, seated)
+  } else {
+    drawFront(ctx, bots, width, tick, flashing, theme, seated)
+  }
 }
 
 /** A bot's profile image once it has loaded, when bots show as images; otherwise the pixel person. */
@@ -916,7 +949,7 @@ function placePortraits(): void {
       }
       const { x, y } = cellOrigin(index)
       shown.style.left = `${(x + PORTRAIT_X) * scale}px`
-      shown.style.top = `${(y + PORTRAIT_Y) * scale}px`
+      shown.style.top = `${(y + ('scene' in theme ? SURFACE_PORTRAIT_Y : PORTRAIT_Y)) * scale}px`
       shown.style.width = shown.style.height = `${PORTRAIT * scale}px`
       return [shown]
     })
@@ -1511,6 +1544,7 @@ const SETTINGS = [
     title: T.theme,
     choices: [
       ['office', T.themes.office],
+      ['classic', T.themes.classic],
       ['night', T.themes.night],
       ['cafe', T.themes.cafe],
       ['workshop', T.themes.workshop]
@@ -1528,20 +1562,40 @@ const SETTINGS = [
 /** The value each setting has now, as the menu checks it. */
 const chosen: Record<string, string> = { theme: 'office', character: 'pixel' }
 
+/** Whether Orca's look is dark now: Orca keeps a `light` or `dark` class on `<html>`. */
+function orcaDark(): boolean {
+  return document.documentElement.classList.contains('dark')
+}
+
 /** Picking another theme in Settings repaints the room right away. */
 async function loadTheme(): Promise<void> {
   const value = await orca.settings.get('theme')
-  theme = themeFor(value)
   chosen.theme = typeof value === 'string' ? value : 'office'
-  renderMenu()
-  paintChrome(theme)
-  draw()
+  applyTheme()
 }
 
-/** The cards, chips and tooltip take the theme's colors; the panel's own background stays Orca's. */
-function paintChrome({ card, chips }: Theme): void {
-  const style = document.documentElement.style
+/** Paints the theme chosen, in Orca's look now: the room, the chrome, the profile images' places and the menu's swatches. */
+function applyTheme(): void {
+  theme = themeFor(chosen.theme, orcaDark())
+  renderMenu()
+  paintChrome(theme)
+  placePortraits()
+  draw()
+}
+// Office (New) follows Orca from light to dark and back.
+orca.on('theme', applyTheme)
+
+/**
+ * The cards, chips and tooltip take the theme's colors; the panel's own background stays Orca's.
+ * A theme with its own room also gets its own CSS in panel.html, under `data-look` on `<html>`.
+ */
+function paintChrome(shown: Theme): void {
+  const { card, chips } = shown
+  const root = document.documentElement
+  root.dataset.look = 'scene' in shown ? shown.scene : ''
+  const style = root.style
   for (const [name, value] of [
+    ...('scene' in shown ? Object.entries(shown.vars) : []),
     ['card-bg', card.bg],
     ['card-border', card.border],
     ['card-fg', card.fg],
@@ -1560,6 +1614,7 @@ async function loadCharacter(): Promise<void> {
   const value = await orca.settings.get('character')
   showImages = value === 'image'
   chosen.character = typeof value === 'string' ? value : 'pixel'
+  document.documentElement.dataset.character = showImages ? 'image' : 'pixel'
   renderMenu()
   placePortraits()
   draw()
@@ -1601,7 +1656,7 @@ function settingRows(): HTMLElement[] {
       option.setAttribute('role', 'menuitemradio')
       option.setAttribute('aria-checked', String(chosen[key] === value))
       if (key === 'theme') {
-        const { wall, skirting, floor } = THEMES[value as keyof typeof THEMES]
+        const { wall, skirting, floor } = themeFor(value, orcaDark())
         const swatch = element('span', 'swatch')
         swatch.style.background = `linear-gradient(${wall} 45%, ${skirting} 45% 60%, ${floor[0]} 60%)`
         option.append(swatch)

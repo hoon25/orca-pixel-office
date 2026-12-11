@@ -10,7 +10,7 @@
 - **바닥에 서 있는 워커.** 봇이 맡긴 워커가 안전모를 쓰고 책상 옆에 섭니다. 권한 승인이나 질문에서 멈춘 워커에는 따로 ❗가 붙습니다.
 - **마우스를 올리면 자세히.** 열린 항목, PR, 봇이 묻는 질문이 툴팁에 나옵니다.
 - **방 아래 목록.** 봇별로 열린 일과 지난 7일 동안 끝낸 일을 보여 줍니다.
-- **테마 네 가지.** 기본 사무실, 야간 사무실, 카페, 워크샵. 픽셀 사람 대신 봇 프로필 이미지를 앉힐 수도 있습니다.
+- **테마 다섯 가지.** 기본값인 기본 사무실(NEW)은 Orca의 라이트·다크 모양을 따라갑니다. 기본 사무실(클래식)은 예전에 그리던 사무실입니다. 그리고 야간 사무실, 카페, 워크샵. 픽셀 사람 대신 봇 프로필 이미지를 앉힐 수도 있습니다.
 - **자리 배치.** 봇 순서를 바꾸거나 보고 싶지 않은 봇을 숨깁니다.
 
 데모 영상과 업데이트 소식: 인스타그램 [@pixeloffice.bots](https://www.instagram.com/pixeloffice.bots/)
@@ -113,10 +113,10 @@ orca plugin types . && npx -p typescript tsc -p .   # 타입 검사
 orca plugin dev unload .
 ```
 
-빌드 단계는 없습니다. Orca가 패널을 열 때 `src/*.ts`를 변환하고, 저장하면 다시 불러옵니다. 설치한 플러그인도 켜 두면 패널이 둘 생기니 하나는 꺼 둡니다. 테마를 더하려면 `src/themes.ts`에 항목을, `src/strings.ts`에 이름을 넣고 `orca-plugin.json`의 `theme` 설정에 키와 이름을 더합니다.
+빌드 단계는 없습니다. Orca가 패널을 열 때 `src/*.ts`를 변환하고, 저장하면 다시 불러옵니다. 설치한 플러그인도 켜 두면 패널이 둘 생기니 하나는 꺼 둡니다. 테마를 더하려면 `src/themes.ts`에 항목을, `src/strings.ts`에 이름을 넣고 `orca-plugin.json`의 `theme` 설정에 키와 이름을 더합니다. 기본 사무실(NEW)은 자기 방을 `src/surface.ts`에서 그리고, 자기 CSS를 `panel.html`의 `data-look='surface'` 아래에 둡니다. 다른 테마는 `src/scene.ts`를 함께 씁니다.
 
 `assets/`의 스토어 그림은 `tools/screenshots/`로 지어낸 봇을 띄워 찍습니다(Node 22.13 이상, Google Chrome). `node tools/screenshots/build.mjs . <site>`로 만들고, `<site>`를 8765 포트로 띄운 뒤 `node tools/screenshots/shoot.mjs tools/screenshots/plan.json`을 실행합니다. 자세한 것은 [tools/screenshots/README.md](tools/screenshots/README.md)(영어)에 있습니다.
 
 ## 라이선스
 
-MIT 라이선스입니다. [LICENSE](LICENSE)를 보세요. 모든 스프라이트는 `src/sprites.ts`에 코드로 직접 그렸고, 외부 그림은 쓰지 않습니다.
+MIT 라이선스입니다. [LICENSE](LICENSE)를 보세요. 모든 스프라이트는 `src/sprites.ts`와 `src/surface.ts`에 코드로 직접 그렸고, 외부 그림은 쓰지 않습니다. 기본 사무실(NEW)은 `assets/fonts/`의 IBM Plex Sans, Lilex 글꼴을 SIL Open Font License 1.1로 씁니다(`assets/fonts/LICENSE-*.txt`).

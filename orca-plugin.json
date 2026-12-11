@@ -78,16 +78,18 @@
       {
         "key": "theme",
         "title": "Theme",
-        "description": "The colors of the room's walls, floor, props and desks. The panel redraws as soon as you change it.",
+        "description": "The colors of the room's walls, floor, props and desks. Office (New) follows Orca's light or dark look. The panel redraws as soon as you change it.",
         "type": "string",
         "enum": [
           "office",
+          "classic",
           "night",
           "cafe",
           "workshop"
         ],
         "enumLabels": [
-          "Office",
+          "Office (New)",
+          "Office (Classic)",
           "Night office",
           "Café",
           "Workshop"

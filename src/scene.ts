@@ -23,7 +23,7 @@ import {
   Z_SMALL,
   type Palette
 } from './sprites'
-import type { Theme } from './themes'
+import type { PixelTheme } from './themes'
 
 /**
  * One bot per row, top to bottom: its desk on the left, its workers and work on the right.
@@ -47,7 +47,8 @@ export const WORKER_ALERT_RISE = 10
 /** Workers stand this far apart; as many as fit beside a desk, up to ten. */
 export const WORKER_STEP = 9
 const MAX_WORKERS = 10
-const WALL = 24
+/** How tall the wall is, above the first row. */
+export const WALL = 24
 const TILE = 16
 /** The floor of a row that just started needing its owner, every other blink. */
 const FLASH = '#f4a3a6'
@@ -149,7 +150,7 @@ export function blinkOn(tick: number): boolean {
   return Math.floor(tick / 3) % 2 === 0
 }
 
-function drawRoom(ctx: CanvasRenderingContext2D, width: number, height: number, theme: Theme, colors: Palette): void {
+function drawRoom(ctx: CanvasRenderingContext2D, width: number, height: number, theme: PixelTheme, colors: Palette): void {
   rect(ctx, theme.wall, 0, 0, width, WALL)
   rect(ctx, theme.trim, 0, WALL - 5, width, 2)
   rect(ctx, theme.skirting, 0, WALL - 3, width, 3)
@@ -284,7 +285,7 @@ export function drawBack(
   width: number,
   height: number,
   lit: readonly number[],
-  theme: Theme
+  theme: PixelTheme
 ): void {
   drawRoom(back, width, height, theme, { ...ROOM, ...theme.colors })
   for (const index of lit) {
@@ -304,7 +305,7 @@ export function drawFront(
   width: number,
   tick: number,
   flashing: ReadonlySet<string>,
-  theme: Theme,
+  theme: PixelTheme,
   portrait: (bot: Bot) => boolean
 ): void {
   const colors = { ...ROOM, ...theme.colors }

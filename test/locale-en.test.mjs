@@ -18,7 +18,7 @@ test('in English the panel shows English words, and its menu matches the manifes
     gear: 'Settings',
     settingsLabel: 'Pixel Office settings',
     menu: [
-      { title: 'Theme', rows: ['Office ✓', 'Night office', 'Café', 'Workshop'] },
+      { title: 'Theme', rows: ['Office (New) ✓', 'Office (Classic)', 'Night office', 'Café', 'Workshop'] },
       { title: 'Behind the desk', rows: ['Pixel person ✓', 'Bot image'] }
     ],
     seats: 'Bot order & hiding'

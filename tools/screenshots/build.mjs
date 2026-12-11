@@ -13,3 +13,6 @@ let html = readFileSync(join(repo, 'panel.html'), 'utf8')
 html = html.replace('<script type="module" src="src/panel.ts"></script>', '<script src="mock.js"></script>\n    <script type="module" src="src/panel.js"></script>')
 writeFileSync(join(out, 'panel.html'), html)
 for (const f of ['mock.js', 'data.js', 'avatars.js', 'stage.html', 'icon.html']) copyFileSync(join(import.meta.dirname, f), join(out, f))
+// Office (New)'s fonts, which panel.html loads from the plugin's own files.
+mkdirSync(join(out, 'assets', 'fonts'), { recursive: true })
+for (const f of readdirSync(join(repo, 'assets', 'fonts'))) copyFileSync(join(repo, 'assets', 'fonts', f), join(out, 'assets', 'fonts', f))

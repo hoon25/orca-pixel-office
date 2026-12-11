@@ -842,6 +842,327 @@
       .task .tail {
         margin-left: auto;
       }
+
+      /*
+       * Office (New) only, under data-look='surface' on <html> (src/panel.ts paintChrome): the
+       * panel as surfaces with one-pixel lines. Cards float (a line and a faint shadow); an item's
+       * lines are tied by a status bar on their left instead of a box; only the needs-you chip is
+       * filled. A bot's seat color (--id-N, from src/themes.ts) marks its name and its group.
+       * The other themes keep the rules above as they are.
+       * Fonts: IBM Plex Sans and Lilex (OFL 1.1, assets/fonts/LICENSE-*.txt), Latin only; Korean
+       * falls back to the system font, and so does everything where the frame cannot load files.
+       */
+      @font-face {
+        font-family: 'IBM Plex Sans';
+        font-weight: 400;
+        src: url('assets/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'IBM Plex Sans';
+        font-weight: 500;
+        src: url('assets/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'IBM Plex Sans';
+        font-weight: 600;
+        src: url('assets/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Lilex';
+        font-weight: 400;
+        src: url('assets/fonts/lilex-latin-400-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Lilex';
+        font-weight: 500;
+        src: url('assets/fonts/lilex-latin-500-normal.woff2') format('woff2');
+      }
+      :root[data-look='surface'] body {
+        font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+      }
+      :root[data-look='surface'] #counts {
+        gap: 0 5px;
+      }
+      :root[data-look='surface'] #counts > span:not(.chip) {
+        color: var(--orca-muted-foreground);
+      }
+      :root[data-look='surface'] #updated,
+      :root[data-look='surface'] .pr {
+        font: 400 10.5px/16px 'Lilex', ui-monospace, 'SF Mono', Menlo, monospace;
+      }
+      :root[data-look='surface'] #updated {
+        color: var(--orca-muted-foreground);
+      }
+      /* The room: one surface with a one-pixel line around it. */
+      :root[data-look='surface'] #office::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        border: 1px solid var(--room-line);
+        border-radius: 4px;
+        pointer-events: none;
+      }
+      /* Chips: only needs-you is filled (the one strong color on screen); the rest a pale ground and a line. */
+      :root[data-look='surface'] .chip {
+        border-radius: 4px;
+        font-weight: 500;
+      }
+      :root[data-look='surface'] .st-working {
+        box-shadow: inset 0 0 0 1px var(--working-line);
+      }
+      :root[data-look='surface'] .st-done {
+        box-shadow: inset 0 0 0 1px var(--done-line);
+      }
+      :root[data-look='surface'] .st-approval {
+        color: var(--needs-ink);
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--needs-line);
+      }
+      :root[data-look='surface'] .st-mail,
+      :root[data-look='surface'] .chip.from {
+        color: inherit;
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--done-line);
+      }
+      :root[data-look='surface'] .st-canceled {
+        background: transparent;
+      }
+      :root[data-look='surface'] .edge.needs {
+        background: var(--needs-ink);
+      }
+      :root[data-look='surface'] #tip .lead.needs {
+        color: var(--needs-ink);
+      }
+      /* The name tag: no box, straight on the floor; the small square before it is the seat's color (chair, workers' hats, list). */
+      :root[data-look='surface'] .label.tag > * {
+        padding: 0 2px;
+        border: 0;
+        background: none;
+      }
+      :root[data-look='surface'] .name {
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 18px;
+        color: var(--tag-fg);
+      }
+      :root[data-look='surface'] .name::before,
+      :root[data-look='surface'] .group-name::before {
+        content: '';
+        flex: none;
+        width: 6px;
+        height: 6px;
+        border-radius: 2px;
+        background: var(--id);
+      }
+      :root[data-look='surface'] [data-seat='0'] {
+        --id: var(--id-0);
+      }
+      :root[data-look='surface'] [data-seat='1'] {
+        --id: var(--id-1);
+      }
+      :root[data-look='surface'] [data-seat='2'] {
+        --id: var(--id-2);
+      }
+      :root[data-look='surface'] [data-seat='3'] {
+        --id: var(--id-3);
+      }
+      :root[data-look='surface'] [data-seat='4'] {
+        --id: var(--id-4);
+      }
+      :root[data-look='surface'] .since,
+      :root[data-look='surface'] .more {
+        font: 400 10px/18px 'Lilex', ui-monospace, 'SF Mono', Menlo, monospace;
+        color: var(--tag-muted);
+      }
+      :root[data-look='surface'] .since.long {
+        font-weight: 500;
+        color: var(--needs-ink);
+      }
+      :root[data-look='surface'] .label.tag > .more {
+        line-height: 14px;
+      }
+      /* The card: a floating surface. Its left 16px is the column of icons and status bars. */
+      :root[data-look='surface'] .label.card {
+        padding: 4px 7px 5px 5px;
+        border-radius: 6px;
+        box-shadow: 0 1px 0 var(--shade-1), 0 2px 3px var(--shade-2);
+      }
+      :root[data-look='surface'] .card .set {
+        position: relative;
+        margin: 0;
+        padding-left: 20px;
+        border: 0;
+        border-radius: 0;
+      }
+      :root[data-look='surface'] .card .set::before {
+        content: '';
+        position: absolute;
+        left: 7px;
+        top: 3px;
+        bottom: 3px;
+        width: 2px;
+        border-radius: 1px;
+        background: var(--done-line);
+      }
+      :root[data-look='surface'] .card .set:has(.needs_you)::before {
+        background: var(--needs-ink);
+      }
+      :root[data-look='surface'] .card .set:has(.in_progress)::before {
+        background: var(--working-ink);
+      }
+      :root[data-look='surface'] .work::before {
+        display: none;
+      }
+      :root[data-look='surface'] .work .title {
+        font-weight: 500;
+      }
+      :root[data-look='surface'] .card .set .pr {
+        padding-left: 0;
+      }
+      :root[data-look='surface'] .card .set .wait .icon {
+        display: none;
+      }
+      :root[data-look='surface'] .pr-number {
+        color: var(--accent);
+      }
+      :root[data-look='surface'] .mail,
+      :root[data-look='surface'] .chat {
+        color: var(--card-muted);
+      }
+      :root[data-look='surface'] .chips {
+        gap: 4px;
+        margin-top: 3px;
+      }
+      :root[data-look='surface'] #tip,
+      :root[data-look='surface'] .edge {
+        box-shadow: 0 1px 0 var(--shade-1), 0 2px 3px var(--shade-2);
+      }
+      :root[data-look='surface'] #tip {
+        border-radius: 6px;
+      }
+      /* A Korean title breaks between words, not inside one; inside one only when a word has no room. */
+      :root[data-look='surface'] .title.two-lines {
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+      }
+      /* The list: an item and what belongs to it on one pale surface; worker lines joined by an indent line. */
+      :root[data-look='surface'] #tasks {
+        margin-top: 6px;
+        padding: 2px 8px 8px;
+      }
+      :root[data-look='surface'] .group {
+        margin-top: 8px;
+      }
+      :root[data-look='surface'] .group-name {
+        align-items: center;
+      }
+      :root[data-look='surface'] .group li.set {
+        margin: 3px 0;
+        padding: 1px 4px;
+        border-color: var(--list-line);
+        border-radius: 5px;
+        background: var(--list-surface);
+      }
+      :root[data-look='surface'] .task {
+        line-height: 22px;
+      }
+      :root[data-look='surface'] .task .state {
+        width: 66px;
+      }
+      :root[data-look='surface'] .task.handed::before {
+        content: '';
+        width: 8px;
+        height: 9px;
+        margin: -9px 0 0 5px;
+        border: solid var(--list-guide);
+        border-width: 0 0 1px 1px;
+        border-radius: 0 0 0 3px;
+      }
+      :root[data-look='surface'] .task.note {
+        padding-left: 72px;
+      }
+      :root[data-look='surface'] .task .tail,
+      :root[data-look='surface'] .history-fold {
+        font-size: 11px;
+      }
+      /*
+       * Profile images. The room draws the one behind the desk inside the chair back (src/surface.ts).
+       * With bot images on, the name tag drops its small one, so the picture is not there twice;
+       * with pixel people, the small one takes the seat color's place, in the same rounded square.
+       */
+      :root[data-look='surface'] .avatar {
+        width: 14px;
+        height: 14px;
+        margin: 0 1px;
+        border-radius: 4px;
+        background: var(--id);
+        box-shadow: 0 0 0 1px var(--id);
+      }
+      :root[data-look='surface'][data-character='image'] .avatar,
+      :root[data-look='surface'][data-character='pixel'] .name:has(.avatar)::before {
+        display: none;
+      }
+      /*
+       * Line icons in place of the color emoji (src/panel.ts `element`): a 16-unit box, 1.2 lines,
+       * in the text's color. The emoji stays in the page, at no size, for copying and the other themes.
+       */
+      :root[data-look='surface'] .ic {
+        display: inline-block;
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-right: 3px;
+        /* Hidden overflow puts the baseline at the bottom edge, not at the emoji's empty line inside. */
+        overflow: hidden;
+        vertical-align: -3px;
+        font-size: 0;
+        background: currentColor;
+        -webkit-mask: var(--ic) center / 14px 14px no-repeat;
+        mask: var(--ic) center / 14px 14px no-repeat;
+      }
+      :root[data-look='surface'] .icon > .ic,
+      :root[data-look='surface'] .mark > .ic {
+        margin-right: 0;
+      }
+      :root[data-look='surface'] .card .icon {
+        display: grid;
+        place-items: center;
+        height: 16px;
+      }
+      :root[data-look='surface'] .card .mark,
+      :root[data-look='surface'] .task .mark {
+        display: inline-grid;
+        place-items: center;
+        font-size: inherit;
+      }
+      :root[data-look='surface'] .chip .ic {
+        width: 11px;
+        height: 11px;
+        margin-right: 2px;
+        vertical-align: -2px;
+        -webkit-mask-size: 11px 11px;
+        mask-size: 11px 11px;
+      }
+      :root[data-look='surface'] .task.note .ic {
+        margin-right: 4px;
+      }
+      .ic-mail {
+        --ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'><rect x='2.2' y='3.8' width='11.6' height='8.4' rx='1.4'/><path d='M2.8 5l5.2 3.9L13.2 5'/></svg>");
+      }
+      .ic-chat {
+        --ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'><path d='M2.6 4.4a1.4 1.4 0 0 1 1.4-1.4h8a1.4 1.4 0 0 1 1.4 1.4v5a1.4 1.4 0 0 1-1.4 1.4H7.4L4.6 13.2v-2.4H4a1.4 1.4 0 0 1-1.4-1.4z'/></svg>");
+      }
+      .ic-wait {
+        --ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='8' r='5.4'/><path d='M8 5v3.2l2.1 1.3'/></svg>");
+      }
+      .ic-alert {
+        --ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='8' r='5.4'/><path d='M8 5v3.4M8 10.8v.2'/></svg>");
+      }
+      .ic-snooze {
+        --ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12.9 9.6A5.2 5.2 0 0 1 6.4 3.1a5.2 5.2 0 1 0 6.5 6.5z'/></svg>");
+      }
     </style>
   </head>
   <body>
