@@ -2,7 +2,7 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
-## Unreleased
+## 1.4.0 (2026-12-11)
 
 - Background & screen mode (배경과 화면 모드), a new row under the gear between the theme and the character. Choose an image on this computer and Office (New) lays it behind the whole panel, from the summary to the list, with a blur (0–12 px, 2 by default), a veil that lightens or darkens it (0–80%, 18% by default), fill or fit, and an anchor (center, top left, bottom right). The wall and floor turn see-through over it; cards, list rows and name tags keep their own surface, and the bubbles (needs you, done) take a stronger ink, so text stays at 4.5:1 or more. A profile image lies straight on the image with no chair behind it, and the Zzz has no plate, only a one-pixel shadow right of and under its letters. The image is kept as a copy shrunk to at most 1440 px on its long side, in the plugin's storage; Remove brings back the pixel office, and the character behind the desk stays as chosen. Other themes keep the image but do not show it.
 - The screen mode makes the panel light or dark, or follows Orca's look (the default). The image's brightness suggests a mode, applied only when you press it.
