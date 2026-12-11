@@ -40,7 +40,7 @@ orca plugin open hoon25.pixel-office    # 오른쪽 사이드바에 패널을 �
 ```
 
 - 어느 쪽으로 설치해도 플러그인 id는 `hoon25.pixel-office`입니다(레포 주인 + manifest의 `id`).
-- 버전을 고르지 않으면 가장 새 버전 태그(`vX.Y.Z`)를, 태그가 없으면 기본 브랜치를 설치합니다. 고르려면 `hoon25/orca-pixel-office@v1.3.0`처럼 붙입니다.
+- 버전을 고르지 않으면 가장 새 버전 태그(`vX.Y.Z`)를, 태그가 없으면 기본 브랜치를 설치합니다. 고르려면 `hoon25/orca-pixel-office@v1.4.0`처럼 붙입니다.
 - 새 버전 받기는 `orca plugin update hoon25.pixel-office`, 지우기는 `orca plugin uninstall hoon25.pixel-office`입니다. 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다(영어).
 
 ## 요청하는 권한과 저장하는 것
