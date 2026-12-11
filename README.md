@@ -40,7 +40,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 ```
 
 - Either way the plugin id is `hoon25.pixel-office` (repository owner + the manifest's `id`).
-- Without a version, Orca installs the newest version tag (`vX.Y.Z`), or the default branch when there is none. Pin one with `hoon25/orca-pixel-office@v1.2.0`.
+- Without a version, Orca installs the newest version tag (`vX.Y.Z`), or the default branch when there is none. Pin one with `hoon25/orca-pixel-office@v1.3.0`.
 - Update with `orca plugin update hoon25.pixel-office`, remove with `orca plugin uninstall hoon25.pixel-office`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Access it asks for, and what it stores
