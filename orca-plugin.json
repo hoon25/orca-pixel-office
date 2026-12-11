@@ -110,6 +110,73 @@
           "Bot image"
         ],
         "default": "pixel"
+      },
+      {
+        "key": "screen",
+        "title": "Screen mode",
+        "description": "Light or dark for the panel, or follow Orca's look. Set it with the background image under the gear's Background & screen mode, which can suggest one from the image's brightness.",
+        "type": "string",
+        "enum": [
+          "orca",
+          "light",
+          "dark"
+        ],
+        "enumLabels": [
+          "Follow Orca",
+          "Light",
+          "Dark"
+        ],
+        "default": "orca"
+      },
+      {
+        "key": "backgroundFit",
+        "title": "Background image fit",
+        "description": "Fill the panel and crop the image, or fit the whole image in it. The image itself is chosen from this computer under the gear's Background & screen mode, and shows in Office (New) only.",
+        "type": "string",
+        "enum": [
+          "cover",
+          "contain"
+        ],
+        "enumLabels": [
+          "Fill",
+          "Fit"
+        ],
+        "default": "cover"
+      },
+      {
+        "key": "backgroundPosition",
+        "title": "Background image anchor",
+        "description": "The part of the background image that stays in view when it is cropped or fitted.",
+        "type": "string",
+        "enum": [
+          "center",
+          "top-left",
+          "bottom-right"
+        ],
+        "enumLabels": [
+          "Center",
+          "Top left",
+          "Bottom right"
+        ],
+        "default": "center"
+      },
+      {
+        "key": "backgroundBlur",
+        "title": "Background image blur",
+        "description": "How much the background image is blurred, in pixels.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 12,
+        "default": 2
+      },
+      {
+        "key": "backgroundShade",
+        "title": "Background image veil",
+        "description": "How strongly the background image is lightened (light screen) or darkened (dark screen), in percent.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 80,
+        "default": 18
       }
     ]
   },

@@ -54,7 +54,16 @@ export type SurfaceTheme = {
   chips: { needs: Chip; working: Chip; done: Chip }
   /** CSS variables for the panel's name tags, chips and list in this theme (panel.html). */
   vars: Readonly<Record<string, string>>
+  /**
+   * Over a background photo: the bubbles' ink (alert, check, Zzz), strong enough on any photo,
+   * and the one-pixel shadow right of and under the Zzz's letters, which have no plate there.
+   */
+  photo: { ink: Palette; zzz: string }
 }
+
+/** The wall and floor over a background photo: see-through, the floor's dots all but gone. */
+const SEE_THROUGH = '76'
+const DOT_THROUGH = '06'
 
 /** A profile image sits in the chair back, one pixel of the chair left around it: higher than in scene.ts. */
 export const SURFACE_PORTRAIT_Y = 6
@@ -158,6 +167,26 @@ function plate(ctx: CanvasRenderingContext2D, line: string, fill: string, x: num
   round(ctx, fill, x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1))
 }
 
+/** A one-pixel shadow right of and under a sprite's pixels, only where the sprite has none. */
+function shadow(ctx: CanvasRenderingContext2D, sprite: Sprite, x: number, y: number, color: string): void {
+  const filled = (sx: number, sy: number) => (sprite[sy]?.[sx] ?? '.') !== '.'
+  sprite.forEach((row, sy) => {
+    for (let sx = 0; sx < row.length; sx++) {
+      if (!filled(sx, sy)) {
+        continue
+      }
+      for (const [dx, dy] of [
+        [1, 0],
+        [0, 1]
+      ]) {
+        if (!filled(sx + dx, sy + dy)) {
+          rect(ctx, color, x + sx + dx, y + sy + dy, 1, 1)
+        }
+      }
+    }
+  })
+}
+
 /** Only the line of a seat plate: an empty seat, its light off. */
 function ring(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
   rect(ctx, color, x + 3, y, w - 6, 1)
@@ -228,9 +257,12 @@ export function drawSurfaceBack(
   height: number,
   lit: readonly number[],
   t: SurfaceTheme,
-  portraits: readonly boolean[]
+  portraits: readonly boolean[],
+  photo = false
 ): void {
-  rect(back, t.wall, 0, 0, width, WALL)
+  // Over a photo the wall and floor are see-through, so the last paint is cleared first.
+  back.clearRect(0, 0, width, height)
+  rect(back, photo ? t.wall + SEE_THROUGH : t.wall, 0, 0, width, WALL)
   windowAt(back, t, 6)
   if (width >= 150) {
     windowAt(back, t, 38)
@@ -241,10 +273,10 @@ export function drawSurfaceBack(
   }
   rect(back, t.wallLine, 0, WALL - 3, width, 1)
   rect(back, t.base, 0, WALL - 2, width, 2)
-  rect(back, t.floor[0], 0, WALL, width, height - WALL)
+  rect(back, photo ? t.floor[0] + SEE_THROUGH : t.floor[0], 0, WALL, width, height - WALL)
   for (let y = WALL + 6; y < height; y += 13) {
     for (let x = 6; x < width; x += 13) {
-      rect(back, t.floor[1], x, y, 1, 1)
+      rect(back, photo ? t.floor[1] + DOT_THROUGH : t.floor[1], x, y, 1, 1)
     }
   }
   for (const index of lit) {
@@ -252,12 +284,15 @@ export function drawSurfaceBack(
   }
   // The chair backs are on this layer too: a profile image goes between this layer and the front.
   // Behind an image the chair is only a neutral line around the floor's color, so the image keeps
-  // its own colors and no seat color frames it; the seat color stays in the name tag's dot. For a
-  // pixel person the chair is in the seat's color, and the front layer paints it again.
+  // its own colors and no seat color frames it; the seat color stays in the name tag's dot. Over a
+  // photo there is no chair behind an image: the image lies on the photo. For a pixel person the
+  // chair is in the seat's color, and the front layer paints it again.
   for (let i = 0; i < botCount; i++) {
     const y = cellOrigin(i).y + 5
     if (portraits[i]) {
-      plate(back, t.seatLine, t.floor[0], 15, y, 18, 21, 3)
+      if (!photo) {
+        plate(back, t.seatLine, t.floor[0], 15, y, 18, 21, 3)
+      }
     } else {
       round(back, t.id[i % t.id.length], 15, y, 18, 21, 3)
     }
@@ -301,12 +336,13 @@ function drawBot(
   tick: number,
   flashing: boolean,
   t: SurfaceTheme,
-  portrait: boolean
+  portrait: boolean,
+  photo: boolean
 ): void {
   const { x, y } = cellOrigin(index)
   const state = stateOf(bot)
   const seat = index % t.id.length
-  const p: Palette = { ...t.ink, ...t.people[seat], I: t.id[seat], i: t.idDeep[seat] }
+  const p: Palette = { ...t.ink, ...t.people[seat], I: t.id[seat], i: t.idDeep[seat], ...(photo ? t.photo.ink : {}) }
   const hot = flashing && blinkOn(tick)
 
   // The seat plate: red while the bot needs its owner, only its line while it idles or cannot be read.
@@ -323,10 +359,12 @@ function drawBot(
     // The panel puts the profile image in front of the chair back, between the back layer and
     // this one; this layer only paints over it: a veil of the floor while the bot idles, and the
     // corners cut round in the floor's color, as inside the chair. The image itself is never painted.
-    if (asleep) {
+    // Over a photo the panel's CSS cuts the corners instead and an idle image is not veiled, so no
+    // floor color shows round or over it.
+    if (asleep && !photo) {
       rect(ctx, t.veil, x + 16, y + SURFACE_PORTRAIT_Y, PORTRAIT, PORTRAIT)
     }
-    for (const [dx, dy] of [
+    for (const [dx, dy] of photo ? [] : [
       [0, 0],
       [1, 0],
       [0, 1]
@@ -394,16 +432,22 @@ function drawBot(
   } else if (state === 'done') {
     drawSprite(ctx, BUBBLE_DONE, x + 33, y, p)
   } else if (asleep) {
-    // Zzz drifts up one letter at a time.
+    // Zzz drifts up one letter at a time; over a photo, each letter with a one-pixel shadow.
+    const letter = (sprite: Sprite, lx: number, ly: number) => {
+      if (photo) {
+        shadow(ctx, sprite, lx, ly, t.photo.zzz)
+      }
+      drawSprite(ctx, sprite, lx, ly, p)
+    }
     const letters = Math.floor(tick / 4) % 4
     if (letters >= 1) {
-      drawSprite(ctx, Z_SMALL, x + 33, y + 14, p)
+      letter(Z_SMALL, x + 33, y + 14)
     }
     if (letters >= 2) {
-      drawSprite(ctx, Z_SMALL, x + 37, y + 9, p)
+      letter(Z_SMALL, x + 37, y + 9)
     }
     if (letters >= 3) {
-      drawSprite(ctx, Z_BIG, x + 41, y + 3, p)
+      letter(Z_BIG, x + 41, y + 3)
     }
   }
 
@@ -430,10 +474,11 @@ export function drawSurfaceFront(
   tick: number,
   flashing: ReadonlySet<string>,
   t: SurfaceTheme,
-  portrait: (bot: Bot) => boolean
+  portrait: (bot: Bot) => boolean,
+  photo = false
 ): void {
   front.clearRect(0, 0, width, roomHeight(bots.length))
   bots.forEach((bot, index) => {
-    drawBot(front, bot, index, width, tick, flashing.has(bot.id), t, portrait(bot))
+    drawBot(front, bot, index, width, tick, flashing.has(bot.id), t, portrait(bot), photo)
   })
 }

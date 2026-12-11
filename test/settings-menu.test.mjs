@@ -40,7 +40,7 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
   // locale-en.test.mjs), the defaults checked.
   assert.deepEqual(
     menuText(panel).map(({ rows }) => rows.length),
-    manifest.contributes.settings.map(({ enumLabels }) => enumLabels.length)
+    manifest.contributes.settings.filter(({ key }) => ['theme', 'character'].includes(key)).map(({ enumLabels }) => enumLabels.length)
   )
   assert.deepEqual(menuText(panel), [
     { title: '테마', rows: ['기본 사무실(NEW) ✓', '기본 사무실(클래식)', '야간 사무실', '카페', '워크샵'] },

@@ -141,6 +141,14 @@ Themes change the walls, floor, props and desk colours, and the colours of name 
 - The settings menu shows the current value with ✓ and a swatch of each theme. A pick applies at once and the menu stays open; Esc or a click outside closes it. It works from the keyboard (Tab, Enter, arrow keys). Orca's Settings → Plugins → Pixel Office holds the same values, and either place updates the other.
 - "Behind the desk": the pixel person (default) or the bot's profile picture, cut to its centre square and drawn at screen resolution, behind the laptop and mug. Bots without a readable picture get the pixel person.
 
+## Background and screen mode
+
+- The gear's "Background & screen mode" row, between the theme and the character, opens a small window (`src/background.ts`, `#bgdialog` in `panel.html`).
+- The image comes only from a file you pick on this computer (`<input type="file">`, PNG, JPEG or WebP); there is no web address and no built-in set. It is decoded upright by its orientation tag, its brightness read from a 32×24 copy, and shrunk to at most 1440 px on its long side as WebP (quality 0.82, then 0.7, then an eighth smaller each time down to 480 px) until the stored record fits in one stored value (Orca refuses one over 256 KiB of JSON; the whole store is capped at 5 MiB). It is kept under the `background` key, apart from the `avatar:` keys; a failed save keeps the image on screen as it was and the window says why. Another panel saving or removing it shows at once (`storage.onDidChange`), and it shows again when the panel reopens.
+- Only Office (New) shows it: one image behind the whole panel, from the summary to the list, under a veil (`--photo-wash`) and a blur. The wall and floor are drawn see-through and the floor dots all but vanish; the summary, group names and the 7-day fold sit on 95% of Orca's background, cards and list rows on 96% of the card colour, name tags on the card colour. The bubbles take a stronger ink over the image (needs you 6.88:1, done 6.32 and 7.07); the Zzz has no plate, each letter has a one-pixel shadow right of and under it, where the letter has no pixel: dark letters with a light shadow in the light mode, light letters with a dark one in the dark mode (7.62 and 9.93 between letter and shadow). A profile image has no chair behind it and is cut round by CSS, and an idle one shows as clearly as an awake one, with no square veil: the Zzz says it sleeps. The blinking needs-you chip in the summary keeps its text and blinks its outline.
+- The screen mode follows Orca (default), or is light or dark. Set against Orca's look, the panel lays Orca's other colours (`SCREEN` in `src/themes.ts`) on `<body>`; Office (New) takes its light or dark pair. The image's brightness (mean relative luminance by opacity over 0.28) only suggests a mode on a button; nothing changes until it is pressed.
+- The small choices are settings, so Orca's Settings screen shows them too: `screen`, `backgroundFit` (`cover`, `contain`), `backgroundPosition` (`center`, `top-left`, `bottom-right`), `backgroundBlur` (0–12) and `backgroundShade` (0–80). A value out of range is kept in range. Removing the image leaves them and the character as they are.
+
 ## Reading
 
 - Orca has no plugin API for bots, so the worker runs `orca bot list`, `orca bot chats`, `orca bot item list` and `orca agent list`, plus `orca orchestration worker-show --full` (once per dispatch, for its agent and Run), `inbox --limit 200` (mail between bots, once for all bots), `run-list`, and per Run `task-list` and `gate-list --status pending`. A failing call drops only its part; the bots still show.
@@ -160,6 +168,7 @@ panel.html        the panel page: canvases, tooltip, styles
 src/panel.ts      asks the worker for the bots; draws the summary, name tags, cards, list, history, tooltip and gear menu
 src/scene.ts      draws the room and the bots on a small grid
 src/surface.ts    draws Office (New)'s own room and bots on the same grid
+src/background.ts the background image and screen mode: reading the settings, shrinking and keeping the image
 src/themes.ts     colours and props per theme
 src/sprites.ts    the pixel drawings and their colours
 src/protocol.ts   the types the panel and the worker exchange

@@ -16,7 +16,7 @@ class FakeElement {
     this.children = []
     this.className = ''
     this.dataset = {}
-    this.style = { setProperty() {} }
+    this.style = { setProperty() {}, removeProperty() {} }
     this.hidden = false
     this.offsetTop = 0
     this.offsetHeight = 0
@@ -70,6 +70,13 @@ class FakeElement {
   }
   focus() {
     document.activeElement = this
+  }
+  /** A <dialog>: `open` while shown. */
+  showModal() {
+    this.open = true
+  }
+  close() {
+    this.open = false
   }
   /** A click focuses a button, as Chromium does. */
   click() {
@@ -151,7 +158,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     }
   }
 
-  const ids = ['office', 'roomwrap', 'up', 'down', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty']
+  const ids = ['office', 'roomwrap', 'up', 'down', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty', 'bgdialog', 'bgfile']
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
   byId.menu.hidden = true
   byId.gear = new FakeElement('button')
@@ -160,13 +167,25 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
   const desks = new FakeElement('canvas')
   Object.assign(byId, { room, desks })
   let look = 'light'
+  /** The page's own properties: the photo and how it is laid on <html>, Orca's colors laid over on <body>. */
+  const rootStyle = {}
+  const bodyStyle = {}
+  const styleOf = (values) => ({
+    setProperty: (name, value) => {
+      values[name] = value
+    },
+    removeProperty: (name) => {
+      delete values[name]
+    }
+  })
   globalThis.document = {
     getElementById: (id) => byId[id],
     querySelector: () => null,
     createElement: (tag) => new FakeElement(tag),
     activeElement: null,
     // Orca keeps its look as a `light` or `dark` class on <html>; `setOrcaLook` changes it.
-    documentElement: { style: { setProperty() {} }, dataset: {}, classList: { contains: (name) => name === look } },
+    documentElement: { style: styleOf(rootStyle), dataset: {}, classList: { contains: (name) => name === look } },
+    body: { style: styleOf(bodyStyle) },
     hidden: false,
     addEventListener: (event, handler) => {
       documentListeners[event] = handler
@@ -248,9 +267,11 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
         }
         delete storage.values[key]
       },
-      keys: async () => Object.keys(storage.values)
+      keys: async () => Object.keys(storage.values),
+      onDidChange: (handler) => storageListeners.push(handler)
     }
   }
+  const storageListeners = []
   /** The plugin's storage and each write to it; `refuse` makes writes fail with that message. */
   const storage = { values: { ...stored }, writes: [], refuse: null }
   /** What the host stores; `refuse` makes `settings.set` fail with that message. */
@@ -283,6 +304,20 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     room,
     settings,
     storage,
+    rootStyle,
+    bodyStyle,
+    /** Changes a stored value the way another panel of the plugin does, and tells this one. */
+    async setInStorage(key, value) {
+      if (value === null) {
+        delete storage.values[key]
+      } else {
+        storage.values[key] = value
+      }
+      for (const handler of storageListeners) {
+        handler({ key })
+      }
+      await settle()
+    },
     /** Changes a setting the way Orca's Settings screen does. */
     async setInSettings(key, value) {
       changeSetting(key, value)

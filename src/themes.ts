@@ -167,6 +167,10 @@ const OFFICE_LIGHT: SurfaceTheme = {
     'id-2': '#cf9440',
     'id-3': '#3fa596',
     'id-4': '#cf7397'
+  },
+  photo: {
+    ink: { R: '#a52d41', X: '#ffffff', V: '#226d3d', Z: '#465064' },
+    zzz: '#f7f8fa'
   }
 }
 
@@ -253,6 +257,10 @@ const OFFICE_DARK: SurfaceTheme = {
     'id-2': '#d9a55f',
     'id-3': '#5cbcae',
     'id-4': '#de8fae'
+  },
+  photo: {
+    ink: { R: '#a52d41', X: '#ffffff', V: '#86d19a', Z: '#c8ced8' },
+    zzz: '#212329'
   }
 }
 
@@ -473,6 +481,33 @@ export const THEMES = {
 } satisfies Record<string, Theme>
 
 type ThemeId = keyof typeof THEMES
+
+/**
+ * Orca's own colors, light and dark, for a panel whose screen mode is set against Orca's look now
+ * (src/background.ts): the panel lays them over the ones Orca gives it.
+ */
+export const SCREEN: Record<'light' | 'dark', Readonly<Record<string, string>>> = {
+  light: {
+    background: '#ffffff',
+    foreground: '#1f2328',
+    'muted-foreground': '#616878',
+    border: '#d5d8de',
+    popover: '#ffffff',
+    'popover-foreground': '#1f2328',
+    accent: '#0000000f',
+    ring: '#3b82f6'
+  },
+  dark: {
+    background: '#1c1d21',
+    foreground: '#e3e4e8',
+    'muted-foreground': '#a4a8b2',
+    border: '#3a3b42',
+    popover: '#2a2b31',
+    'popover-foreground': '#e3e4e8',
+    accent: '#ffffff18',
+    ring: '#7fb8ff'
+  }
+}
 
 /** The colors a theme takes while Orca's look is dark, for the themes that follow it. */
 const DARK: Partial<Record<ThemeId, Theme>> = { office: OFFICE_DARK }

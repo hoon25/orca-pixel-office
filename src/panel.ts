@@ -28,9 +28,28 @@ import {
   WORKER_STEP,
   WORKER_Y
 } from './scene'
+import {
+  ACCEPTED,
+  BACKGROUND_KEY,
+  BLUR_MAX,
+  cssPosition,
+  DEFAULT_LOOK,
+  FITS,
+  type Look,
+  LOOK_KEYS,
+  POSITIONS,
+  readLook,
+  readStored,
+  SCREEN_MODES,
+  screenDark,
+  SHADE_MAX,
+  shrinkFile,
+  type Stored,
+  wash
+} from './background'
 import { T } from './strings'
 import { drawSurfaceBack, drawSurfaceFront, SURFACE_PORTRAIT_Y } from './surface'
-import { themeFor, type Theme } from './themes'
+import { SCREEN, themeFor, type Theme } from './themes'
 
 const ACTIVITY_LABEL: Record<Activity, string> = T.activity
 const STATUS_LABEL: Record<Item['status'], string> = T.status
@@ -894,7 +913,7 @@ function fitTitles(): void {
 }
 
 /** What the room at the back shows now; null once it must be painted again. */
-let roomDrawn: { theme: Theme; rows: number; width: number; lit: string; seated: string } | null = null
+let roomDrawn: { theme: Theme; rows: number; width: number; lit: string; seated: string; photo: boolean } | null = null
 
 /** Paints the bots every step; the room behind them only when its size, theme or blinking floors change. */
 function draw(): void {
@@ -903,11 +922,12 @@ function draw(): void {
   const lit = litRows(bots, tick, flashing)
   // Office (New) paints the chair behind a profile image on the back layer, so it changes with them.
   const seatedRows = bots.map((bot) => portrait(bot) !== null)
-  const shown = { theme, rows: bots.length, width, lit: lit.join(' '), seated: seatedRows.map(Number).join('') }
+  const onPhoto = photoShown()
+  const shown = { theme, rows: bots.length, width, lit: lit.join(' '), seated: seatedRows.map(Number).join(''), photo: onPhoto }
   // Office (New) draws its own room (src/surface.ts); the other themes share scene.ts's.
   if (!roomDrawn || (Object.keys(shown) as (keyof typeof shown)[]).some((key) => shown[key] !== roomDrawn?.[key])) {
     if ('scene' in theme) {
-      drawSurfaceBack(roomCtx, bots.length, width, tall, lit, theme, seatedRows)
+      drawSurfaceBack(roomCtx, bots.length, width, tall, lit, theme, seatedRows, onPhoto)
     } else {
       drawBack(roomCtx, bots.length, width, tall, lit, theme)
     }
@@ -915,7 +935,7 @@ function draw(): void {
   }
   const seated = (bot: Bot) => portrait(bot) !== null
   if ('scene' in theme) {
-    drawSurfaceFront(ctx, bots, width, tick, flashing, theme, seated)
+    drawSurfaceFront(ctx, bots, width, tick, flashing, theme, seated, onPhoto)
   } else {
     drawFront(ctx, bots, width, tick, flashing, theme, seated)
   }
@@ -1574,13 +1594,18 @@ async function loadTheme(): Promise<void> {
   applyTheme()
 }
 
-/** Paints the theme chosen, in Orca's look now: the room, the chrome, the profile images' places and the menu's swatches. */
+/**
+ * Paints the theme chosen, light or dark as the screen mode says: the room, the chrome, the
+ * background photo, the profile images' places, the menu's swatches and the background window.
+ */
 function applyTheme(): void {
-  theme = themeFor(chosen.theme, orcaDark())
+  theme = themeFor(chosen.theme, panelDark())
   renderMenu()
   paintChrome(theme)
+  paintBackground()
   placePortraits()
   draw()
+  renderBackground()
 }
 // Office (New) follows Orca from light to dark and back.
 orca.on('theme', applyTheme)
@@ -1624,10 +1649,272 @@ orca.settings.onDidChange(({ key }) => {
     void loadTheme()
   } else if (key === 'character') {
     void loadCharacter()
+  } else if ((Object.values(LOOK_KEYS) as string[]).includes(key)) {
+    void loadLook()
   }
 })
 void loadTheme()
 void loadCharacter()
+
+/**
+ * '배경과 화면 모드' (src/background.ts): the screen mode and how the photo is laid, from the
+ * settings; the photo itself, from the plugin's storage. Another panel saving or removing the
+ * photo, or Settings changing a choice, shows here too.
+ */
+let look: Look = DEFAULT_LOOK
+let photo: Stored | null = null
+/** What the background window says under its title instead of the photo's name: progress, or why it failed. */
+let photoStatus = ''
+
+/** Whether the panel is dark now: Orca's look, unless the screen mode says light or dark. */
+function panelDark(): boolean {
+  return screenDark(look.screen, orcaDark())
+}
+
+/** Whether the photo is behind the panel now: there is one, and the theme is Office (New). */
+function photoShown(): boolean {
+  return photo !== null && 'scene' in theme
+}
+
+async function loadLook(): Promise<void> {
+  const values: Record<string, unknown> = {}
+  for (const key of Object.values(LOOK_KEYS)) {
+    values[key] = await orca.settings.get(key).catch(() => undefined)
+  }
+  look = readLook(values)
+  applyTheme()
+}
+
+async function loadPhoto(): Promise<void> {
+  try {
+    photo = readStored(await orca.storage.get(BACKGROUND_KEY))
+  } catch {
+    // Unread, the room shows without one; the next change reads it again.
+    photo = null
+  }
+  applyTheme()
+}
+// An Orca without storage events shows another panel's change the next time this one opens.
+orca.storage.onDidChange?.(({ key }) => {
+  if (key === BACKGROUND_KEY) {
+    void loadPhoto()
+  }
+})
+void loadLook()
+void loadPhoto()
+
+/** The photo's URL last given to the page, so the same photo is not handed over again on every change. */
+let photoUrl = ''
+
+/**
+ * Lays Orca's other look over its colors while the screen mode is set against it, and the photo
+ * behind the whole panel, under a veil and a blur, while it is shown (CSS under `data-photo` in panel.html).
+ */
+function paintBackground(): void {
+  const dark = panelDark()
+  const forced = dark !== orcaDark()
+  for (const [name, value] of Object.entries(SCREEN[dark ? 'dark' : 'light'])) {
+    if (forced) {
+      document.body.style.setProperty(`--orca-${name}`, value)
+    } else {
+      document.body.style.removeProperty(`--orca-${name}`)
+    }
+  }
+  const root = document.documentElement
+  const shown = photoShown() && photo ? photo : null
+  root.dataset.photo = shown ? 'on' : ''
+  const url = shown?.dataUrl ?? ''
+  if (url !== photoUrl) {
+    photoUrl = url
+    root.style.setProperty('--photo', url ? `url("${url}")` : 'none')
+  }
+  root.style.setProperty('--photo-fit', look.fit)
+  root.style.setProperty('--photo-position', cssPosition(look.position))
+  root.style.setProperty('--photo-blur', `${look.blur}px`)
+  root.style.setProperty('--photo-wash', wash(look.shade, dark))
+}
+
+/** Saves one choice; if Orca refuses it, it goes back and the window says why. */
+async function chooseLook<K extends keyof Look>(field: K, value: Look[K]): Promise<void> {
+  const before = look[field]
+  if (before === value) {
+    return
+  }
+  look = { ...look, [field]: value }
+  applyTheme()
+  try {
+    await orca.settings.set(LOOK_KEYS[field], value)
+    photoStatus = ''
+    saved()
+  } catch (error) {
+    if (look[field] === value) {
+      look = { ...look, [field]: before }
+    }
+    photoStatus = T.saveFailed(explain(error))
+    saved(true, error)
+    applyTheme()
+  }
+}
+
+const backgroundWindow = document.getElementById('bgdialog') as HTMLDialogElement
+const fileInput = document.getElementById('bgfile') as HTMLInputElement
+fileInput.accept = ACCEPTED.join(',')
+// Closed (×, Esc), the keyboard goes back to the gear it was opened from.
+backgroundWindow.addEventListener('close', () => gear.focus())
+
+function showBackground(): void {
+  photoStatus = ''
+  fillBackground()
+  if (!backgroundWindow.open) {
+    backgroundWindow.showModal()
+  }
+}
+
+/** A labelled choice in the background window, as a drop-down. */
+function pickLine<V extends string>(label: string, focus: string, value: V, choices: readonly V[], names: Record<V, string>, pick: (value: V) => void): HTMLElement {
+  const line = element('label', 'bg-line')
+  const select = element('select', '') as HTMLSelectElement
+  select.dataset.focus = focus
+  for (const choice of choices) {
+    const option = element('option', '', names[choice]) as HTMLOptionElement
+    option.value = choice
+    select.append(option)
+  }
+  select.value = value
+  select.addEventListener('change', () => pick(select.value as V))
+  line.append(label, select)
+  return line
+}
+
+/** A labelled slider in the background window: it moves the photo as it slides, and saves where it stops. */
+function slideLine(label: string, focus: string, value: number, max: number, unit: string, field: 'blur' | 'shade'): HTMLElement {
+  const line = element('label', 'bg-line')
+  const slider = element('input', '') as HTMLInputElement
+  slider.type = 'range'
+  slider.min = '0'
+  slider.max = String(max)
+  slider.value = String(value)
+  slider.dataset.focus = focus
+  const shown = element('output', '', `${value}${unit}`)
+  slider.addEventListener('input', () => {
+    shown.textContent = `${slider.value}${unit}`
+    look = { ...look, [field]: Number(slider.value) }
+    paintBackground()
+  })
+  slider.addEventListener('change', () => {
+    // The look already moved while sliding: save from the value the setting had.
+    const next = Number(slider.value)
+    look = { ...look, [field]: savedLook[field] }
+    void chooseLook(field, next)
+  })
+  line.append(label, slider, shown)
+  return line
+}
+
+/** The choices as last saved, so a slider's save starts from them. */
+let savedLook: Look = DEFAULT_LOOK
+
+/**
+ * The background window: the photo's name, 'choose' and 'remove', the screen mode, and with a photo
+ * the mode its brightness suggests (applied only when pressed), its fit, anchor, blur and veil.
+ * Redrawn on every change, keeping the keyboard where it was.
+ */
+function renderBackground(): void {
+  savedLook = look
+  if (backgroundWindow.open) {
+    fillBackground()
+  }
+}
+
+function fillBackground(): void {
+  const focus = backgroundWindow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.focus : undefined
+  const head = element('header', 'bg-head')
+  const title = element('strong', '', T.background)
+  title.id = 'bgtitle'
+  head.append(title)
+  const close = menuButton('bg-close', '×', 'close', () => backgroundWindow.close())
+  close.setAttribute('aria-label', T.close)
+  head.append(close)
+  const caption = element('p', photoStatus ? 'bg-caption bg-status' : 'bg-caption', photoStatus || photo?.name || (photo ? '' : T.noPhoto))
+  caption.setAttribute('role', 'status')
+  const pick = menuButton('', T.pickPhoto, 'pick', () => fileInput.click())
+  const clear = menuButton('', T.clearPhoto, 'clear', () => void clearPhoto())
+  clear.dataset.fallback = 'pick'
+  clear.disabled = photo === null
+  const buttons = element('div', 'bg-buttons')
+  buttons.append(pick, clear)
+  const lines: HTMLElement[] = [head, caption, buttons]
+  if (photo && !('scene' in theme)) {
+    lines.push(element('p', 'bg-hint', T.photoOnlyNew))
+  }
+  lines.push(pickLine(T.screenMode, 'screen', look.screen, SCREEN_MODES, T.screenModes, (value) => void chooseLook('screen', value)))
+  if (photo) {
+    const suggested = photo.light === null ? null : photo.light ? 'light' : 'dark'
+    if (suggested) {
+      const suggest = menuButton('bg-suggest', T.recommend(T.screenModes[suggested]), 'suggest', () => void chooseLook('screen', suggested))
+      suggest.dataset.fallback = 'screen'
+      suggest.disabled = look.screen === suggested
+      lines.push(suggest)
+    }
+    lines.push(
+      pickLine(T.fit, 'fit', look.fit, FITS, T.fits, (value) => void chooseLook('fit', value)),
+      pickLine(T.position, 'position', look.position, POSITIONS, T.positions, (value) => void chooseLook('position', value)),
+      slideLine(T.blur, 'blur', look.blur, BLUR_MAX, 'px', 'blur'),
+      slideLine(panelDark() ? T.darken : T.lighten, 'shade', look.shade, SHADE_MAX, '%', 'shade')
+    )
+  }
+  backgroundWindow.replaceChildren(...lines)
+  if (focus) {
+    const all = [...backgroundWindow.querySelectorAll('[data-focus]')] as HTMLElement[]
+    const target = all.find((one) => one.dataset.focus === focus && !(one as HTMLButtonElement).disabled) ?? all.find((one) => one.dataset.focus === all.find((other) => other.dataset.focus === focus)?.dataset.fallback)
+    target?.focus()
+  }
+}
+
+/** Keeps a shrunk copy of the picked file; the photo on screen stays until the copy is saved. */
+fileInput.addEventListener('change', () => void pickPhoto())
+async function pickPhoto(): Promise<void> {
+  const file = fileInput.files?.[0]
+  // The same file can be picked again.
+  fileInput.value = ''
+  if (!file) {
+    return
+  }
+  photoStatus = T.shrinking
+  renderBackground()
+  let next: Stored
+  try {
+    next = await shrinkFile(file)
+  } catch (error) {
+    photoStatus = error === 'size' ? T.bigPhoto : T.badPhoto
+    renderBackground()
+    return
+  }
+  try {
+    await orca.storage.set(BACKGROUND_KEY, next)
+  } catch (error) {
+    photoStatus = T.photoSaveFailed(explain(error))
+    renderBackground()
+    return
+  }
+  photo = next
+  photoStatus = ''
+  applyTheme()
+}
+
+/** Removes the photo; the room is the pixel office again. The character behind the desk stays as chosen. */
+async function clearPhoto(): Promise<void> {
+  try {
+    await orca.storage.delete(BACKGROUND_KEY)
+  } catch (error) {
+    photoStatus = T.photoClearFailed(explain(error))
+    renderBackground()
+    return
+  }
+  photo = null
+  photoStatus = ''
+  applyTheme()
+}
 
 
 /** Which screen the menu shows: the settings, or the bot list its '봇 순서와 숨김' row opens. */
@@ -1656,7 +1943,7 @@ function settingRows(): HTMLElement[] {
       option.setAttribute('role', 'menuitemradio')
       option.setAttribute('aria-checked', String(chosen[key] === value))
       if (key === 'theme') {
-        const { wall, skirting, floor } = themeFor(value, orcaDark())
+        const { wall, skirting, floor } = themeFor(value, panelDark())
         const swatch = element('span', 'swatch')
         swatch.style.background = `linear-gradient(${wall} 45%, ${skirting} 45% 60%, ${floor[0]} 60%)`
         option.append(swatch)
@@ -1667,12 +1954,22 @@ function settingRows(): HTMLElement[] {
     }
     return section
   })
+  // '배경과 화면 모드' between the theme and the character: it opens its own window.
+  const background = element('div', 'section')
+  const openBackground = menuButton('option', T.background, 'background', () => {
+    openMenu(false)
+    showBackground()
+  })
+  openBackground.setAttribute('role', 'menuitem')
+  openBackground.setAttribute('aria-haspopup', 'dialog')
+  openBackground.append(element('span', 'go', '›'))
+  background.append(openBackground)
   const seats = element('div', 'section')
   const open = menuButton('option', T.seats, 'seats', () => showView('seats', 'back'))
   open.setAttribute('role', 'menuitem')
   open.append(element('span', 'go', '›'))
   seats.append(open)
-  return [...sections, seats]
+  return [sections[0], background, ...sections.slice(1), seats]
 }
 
 /**

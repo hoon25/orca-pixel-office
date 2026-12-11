@@ -2,6 +2,12 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
+## Unreleased
+
+- Background & screen mode (배경과 화면 모드), a new row under the gear between the theme and the character. Choose an image on this computer and Office (New) lays it behind the whole panel, from the summary to the list, with a blur (0–12 px, 2 by default), a veil that lightens or darkens it (0–80%, 18% by default), fill or fit, and an anchor (center, top left, bottom right). The wall and floor turn see-through over it; cards, list rows and name tags keep their own surface, and the bubbles (needs you, done) take a stronger ink, so text stays at 4.5:1 or more. A profile image lies straight on the image with no chair behind it, and the Zzz has no plate, only a one-pixel shadow right of and under its letters. The image is kept as a copy shrunk to at most 1440 px on its long side, in the plugin's storage; Remove brings back the pixel office, and the character behind the desk stays as chosen. Other themes keep the image but do not show it.
+- The screen mode makes the panel light or dark, or follows Orca's look (the default). The image's brightness suggests a mode, applied only when you press it.
+- Orca's Settings → Plugins → Pixel Office lists the new settings too: Screen mode, Background image fit, anchor, blur and veil.
+
 ## 1.3.0 (2026-12-11)
 
 - A new default theme, Office (New) (기본 사무실(NEW)), at the top of the theme list. The room is drawn anew: a plain floor, a seat plate under each desk that turns red when the bot needs you, people with five hair styles in front of a chair in each bot's own colour, which also marks its name, its workers' hats and its group in the list. It follows Orca's light or dark look. Cards, chips, name tags and the list are restyled, the emoji become line icons, and the text uses IBM Plex Sans and Lilex. With bot images, each image sits in a plain outlined chair, not one in the bot's colour, which stays on its name tag; the image is dimmed while the bot idles.
