@@ -169,8 +169,8 @@ const OFFICE_LIGHT: SurfaceTheme = {
     'id-4': '#cf7397'
   },
   photo: {
-    ink: { R: '#a52d41', X: '#ffffff', V: '#226d3d', Z: '#f7f8fa' },
-    zzz: '#465064'
+    ink: { R: '#a52d41', X: '#ffffff', V: '#226d3d', Z: '#465064' },
+    zzz: '#f7f8fa'
   }
 }
 
@@ -259,8 +259,8 @@ const OFFICE_DARK: SurfaceTheme = {
     'id-4': '#de8fae'
   },
   photo: {
-    ink: { R: '#a52d41', X: '#ffffff', V: '#86d19a', Z: '#212329' },
-    zzz: '#c8ced8'
+    ink: { R: '#a52d41', X: '#ffffff', V: '#86d19a', Z: '#c8ced8' },
+    zzz: '#212329'
   }
 }
 

@@ -11,8 +11,8 @@ const PHOTO = { version: 1, dataUrl: 'data:image/webp;base64,UklGRg==', width: 1
 
 /** Office (New) in Orca's light look: the chair's line and fill, the Zzz's letters and their shadow over a photo. */
 const CHAIR = ['#cdd1d9', '#e6e8ec']
-const LETTER = '#f7f8fa'
-const LETTER_LINE = '#465064'
+const LETTER = '#465064'
+const LETTER_LINE = '#f7f8fa'
 const VEIL = '#e6e8eca6'
 
 /** Whether a call drew a chair color inside the first bot's chair back (x 15–32, rows 29–49 of the room). */
