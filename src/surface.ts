@@ -56,7 +56,7 @@ export type SurfaceTheme = {
   vars: Readonly<Record<string, string>>
   /**
    * Over a background photo: the bubbles' ink (alert, check, Zzz), strong enough on any photo,
-   * and the one-pixel line round the Zzz's letters, which have no plate there.
+   * and the one-pixel shadow right of and under the Zzz's letters, which have no plate there.
    */
   photo: { ink: Palette; zzz: string }
 }
@@ -167,12 +167,21 @@ function plate(ctx: CanvasRenderingContext2D, line: string, fill: string, x: num
   round(ctx, fill, x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1))
 }
 
-/** A one-pixel line round a sprite's pixels, sides and corners, for the sprite to be drawn over. */
-function outline(ctx: CanvasRenderingContext2D, sprite: Sprite, x: number, y: number, color: string): void {
+/** A one-pixel shadow right of and under a sprite's pixels, only where the sprite has none. */
+function shadow(ctx: CanvasRenderingContext2D, sprite: Sprite, x: number, y: number, color: string): void {
+  const filled = (sx: number, sy: number) => (sprite[sy]?.[sx] ?? '.') !== '.'
   sprite.forEach((row, sy) => {
     for (let sx = 0; sx < row.length; sx++) {
-      if (row[sx] !== '.') {
-        rect(ctx, color, x + sx - 1, y + sy - 1, 3, 3)
+      if (!filled(sx, sy)) {
+        continue
+      }
+      for (const [dx, dy] of [
+        [1, 0],
+        [0, 1]
+      ]) {
+        if (!filled(sx + dx, sy + dy)) {
+          rect(ctx, color, x + sx + dx, y + sy + dy, 1, 1)
+        }
       }
     }
   })
@@ -423,10 +432,10 @@ function drawBot(
   } else if (state === 'done') {
     drawSprite(ctx, BUBBLE_DONE, x + 33, y, p)
   } else if (asleep) {
-    // Zzz drifts up one letter at a time; over a photo, each letter in a line of its own.
+    // Zzz drifts up one letter at a time; over a photo, each letter with a one-pixel shadow.
     const letter = (sprite: Sprite, lx: number, ly: number) => {
       if (photo) {
-        outline(ctx, sprite, lx, ly, t.photo.zzz)
+        shadow(ctx, sprite, lx, ly, t.photo.zzz)
       }
       drawSprite(ctx, sprite, lx, ly, p)
     }

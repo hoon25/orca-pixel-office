@@ -968,7 +968,7 @@ function placePortraits(): void {
         deskImages.set(key, shown)
       }
       // Over a background photo panel.html fades an idle bot's image, as the room's veil does elsewhere.
-      shown.classList.toggle('asleep', bot.activity === 'idle' && !bot.needsYou)
+      shown.classList.toggle('asleep', !bot.error && !bot.needsYou && bot.activity === 'idle')
       const { x, y } = cellOrigin(index)
       shown.style.left = `${(x + PORTRAIT_X) * scale}px`
       shown.style.top = `${(y + ('scene' in theme ? SURFACE_PORTRAIT_Y : PORTRAIT_Y)) * scale}px`

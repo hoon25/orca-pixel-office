@@ -1,6 +1,7 @@
 // Over a background photo, a bot shown as its profile image has no chair behind the image and,
 // asleep, no square veil over it (panel.html fades the image itself), and a sleeping bot's Zzz has
-// no plate: each letter has a one-pixel line of its own instead. Without a photo all is as before.
+// no plate: each letter has a one-pixel shadow right of and under it instead, never a filled square
+// round it. Without a photo all is as before.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { assert, test } from 'orca/testing'
 
 const PHOTO = { version: 1, dataUrl: 'data:image/webp;base64,UklGRg==', width: 1440, height: 960, light: false, name: '테스트 사진.png' }
 
-/** Office (New) in Orca's light look: the chair's line and fill, the Zzz's letters and their line over a photo. */
+/** Office (New) in Orca's light look: the chair's line and fill, the Zzz's letters and their shadow over a photo. */
 const CHAIR = ['#cdd1d9', '#e6e8ec']
 const LETTER = '#f7f8fa'
 const LETTER_LINE = '#465064'
@@ -29,6 +30,27 @@ async function frame(panel) {
   return panel.room.calls
 }
 
+/**
+ * Whether a letter with its shadow fills a whole square: the box from a letter's top left to one
+ * pixel past its bottom right (3×3 letters 4×4, 4×4 letters 5×5) painted in full.
+ */
+function boxed(calls) {
+  const key = (x, y) => `${x},${y}`
+  const letter = new Set(calls.filter(([color]) => color === LETTER).map(([, x, y]) => key(x, y)))
+  const painted = new Set(
+    calls
+      .filter(([color]) => color === LETTER || color === LETTER_LINE)
+      .flatMap(([, x, y, w, h]) => Array.from({ length: w * h }, (_, i) => key(x + (i % w), y + Math.floor(i / w))))
+  )
+  return [...letter].some((at) => {
+    const [x, y] = at.split(',').map(Number)
+    return [4, 5].some((size) => {
+      for (let dx = 0; dx < size; dx++) for (let dy = 0; dy < size; dy++) if (!painted.has(key(x + dx, y + dy))) return false
+      return true
+    })
+  })
+}
+
 /** The bots' layer over one whole Zzz cycle: no letter, then one, two and three. */
 async function zzzCycle(panel) {
   panel.byId.desks.calls = []
@@ -36,7 +58,7 @@ async function zzzCycle(panel) {
   return panel.byId.desks.calls
 }
 
-test('over a photo the profile image has no chair or veil square and the Zzz no plate, only a line round its letters', async () => {
+test('over a photo the profile image has no chair or veil square and the Zzz no plate, only a shadow under its letters', async () => {
   process.env.HOME = mkdtempSync(join(tmpdir(), 'pixel-office-home-'))
   const folder = join(process.env.HOME, '.orca', 'bots', 'omega')
   mkdirSync(folder, { recursive: true })
@@ -50,16 +72,18 @@ test('over a photo the profile image has no chair or veil square and the Zzz no 
   assert.equal(panel.byId.portraits.children.length, 1)
   assert.equal(globalThis.document.documentElement.dataset.photo, 'on')
 
-  // Over the photo: no chair behind the image, no Zzz plate, and the letters drawn in their line.
+  // Over the photo: no chair behind the image, no Zzz plate, and the letters with a one-pixel shadow, no square round them.
   assert.equal(chair(await frame(panel)), false)
   const over = await zzzCycle(panel)
   assert.equal(over.some(([, , , width, height]) => width === 14 && height === 16), false)
   assert.ok(over.some(([color]) => color === LETTER_LINE))
   assert.ok(over.some(([color]) => color === LETTER))
+  assert.ok(over.filter(([color]) => color === LETTER_LINE).every(([, , , width, height]) => width === 1 && height === 1))
+  assert.equal(boxed(over), false)
   assert.equal(over.some(([color]) => color === VEIL), false)
   assert.ok(panel.byId.portraits.children[0].classList.contains('asleep'))
 
-  // The photo removed: the chair is back, and the Zzz has neither plate nor line.
+  // The photo removed: the chair is back, and the Zzz has neither plate nor shadow.
   await panel.setInStorage('background', null)
   assert.equal(globalThis.document.documentElement.dataset.photo, '')
   assert.equal(chair(await frame(panel)), true)
