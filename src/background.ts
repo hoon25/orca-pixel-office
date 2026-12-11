@@ -81,7 +81,7 @@ export function readStored(value: unknown): Stored | null {
   if (
     v.version !== VERSION ||
     typeof v.dataUrl !== 'string' ||
-    !/^data:image\/(webp|jpeg|png);base64,/.test(v.dataUrl) ||
+    !/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v.dataUrl) ||
     typeof v.width !== 'number' ||
     typeof v.height !== 'number'
   ) {

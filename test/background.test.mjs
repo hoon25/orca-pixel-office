@@ -88,6 +88,9 @@ test('only a whole stored record of this version is shown', () => {
     { ...record, version: 2 },
     { ...record, dataUrl: 'https://example.com/a.png' },
     { ...record, dataUrl: 'data:image/svg+xml;base64,AAAA' },
+    // A quote or anything else past the base64 would end the CSS url("…") it goes into.
+    { ...record, dataUrl: 'data:image/webp;base64,AAAA");background:url("x' },
+    { ...record, dataUrl: 'data:image/webp;base64,' },
     { ...record, width: '10' }
   ]) {
     assert.equal(readStored(broken), null, JSON.stringify(broken))
