@@ -25,8 +25,15 @@ test('in English the panel shows English words, and its menu matches the manifes
   })
   assert.deepEqual(
     menu.map(({ title, rows }) => ({ title, enumLabels: rows.map((row) => row.replace(' ✓', '')) })),
-    manifest.contributes.settings.map(({ title, enumLabels }) => ({ title, enumLabels }))
+    manifest.contributes.settings.filter(({ key }) => ['theme', 'character'].includes(key)).map(({ title, enumLabels }) => ({ title, enumLabels }))
   )
+  // The background window's choices are named as Settings names them.
+  const { wordsFor } = await import('../src/strings.ts')
+  const words = wordsFor('en')
+  const labels = (key) => manifest.contributes.settings.find((setting) => setting.key === key).enumLabels
+  assert.deepEqual(Object.values(words.screenModes), labels('screen'))
+  assert.deepEqual(Object.values(words.fits), labels('backgroundFit'))
+  assert.deepEqual(Object.values(words.positions), labels('backgroundPosition'))
 })
 
 test('Korean tags pick Korean; every other tag, or none, picks English', async () => {

@@ -1163,6 +1163,135 @@
       .ic-snooze {
         --ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12.9 9.6A5.2 5.2 0 0 1 6.4 3.1a5.2 5.2 0 1 0 6.5 6.5z'/></svg>");
       }
+      /*
+       * The background photo (src/background.ts), in Office (New) only: one photo laid behind the
+       * whole panel, from the summary to the list, under a veil and a blur. The wall and floor are
+       * see-through (src/surface.ts); the summary, cards, list rows and name tags keep a surface of
+       * their own, so their text reads the same on any photo.
+       */
+      :root[data-look='surface'][data-photo='on'] body {
+        position: relative;
+        isolation: isolate;
+      }
+      :root[data-look='surface'][data-photo='on'] body::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(var(--photo-wash), var(--photo-wash)), var(--photo) var(--photo-position) / var(--photo-fit) no-repeat;
+        filter: blur(var(--photo-blur));
+        pointer-events: none;
+      }
+      :root[data-look='surface'][data-photo='on'] #summary,
+      :root[data-look='surface'][data-photo='on'] .group-name,
+      :root[data-look='surface'][data-photo='on'] .history-fold {
+        background: color-mix(in srgb, var(--orca-background) 95%, transparent);
+      }
+      :root[data-look='surface'][data-photo='on'] .group-name {
+        width: fit-content;
+        border-radius: 3px;
+      }
+      :root[data-look='surface'][data-photo='on'] .group-name,
+      :root[data-look='surface'][data-photo='on'] .history-fold {
+        padding-inline: 4px;
+      }
+      :root[data-look='surface'][data-photo='on'] #tasks {
+        background: transparent;
+      }
+      :root[data-look='surface'][data-photo='on'] .group li.set,
+      :root[data-look='surface'][data-photo='on'] .label.card,
+      :root[data-look='surface'][data-photo='on'] .group > ul > .task {
+        background: color-mix(in srgb, var(--card-bg) 96%, transparent);
+      }
+      :root[data-look='surface'][data-photo='on'] .group > ul > .task {
+        padding-inline: 4px;
+        border-radius: 4px;
+      }
+      :root[data-look='surface'][data-photo='on'] .label.tag > * {
+        padding-inline: 3px;
+        border-radius: 3px;
+        background: var(--card-bg);
+      }
+      /* The blinking needs-you chip keeps its text and blinks its line instead, so it never fades into the photo. */
+      :root[data-look='surface'][data-photo='on'] #counts .needs.dim {
+        opacity: 1;
+        box-shadow: inset 0 0 0 1px var(--needs-ink);
+      }
+      /* The gear's 'Background & screen mode' window, in every theme. */
+      #bgdialog {
+        width: min(282px, 85vw);
+        margin: 28px 5px auto auto;
+        box-sizing: border-box;
+        padding: 14px;
+        border: 1px solid var(--orca-border, #45464c);
+        border-radius: 7px;
+        font: 12px system-ui, sans-serif;
+        color: var(--orca-popover-foreground, var(--orca-foreground, #ddd));
+        background: var(--orca-popover, #2a2b31);
+        box-shadow: 0 8px 24px #0004;
+      }
+      #bgdialog::backdrop {
+        background: #0e122025;
+      }
+      #bgdialog .bg-head,
+      #bgdialog .bg-line,
+      #bgdialog .bg-buttons {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      #bgdialog .bg-line,
+      #bgdialog .bg-suggest {
+        margin-top: 12px;
+      }
+      #bgdialog .bg-caption,
+      #bgdialog .bg-hint {
+        margin: 10px 0 8px;
+        overflow-wrap: anywhere;
+      }
+      #bgdialog .bg-hint {
+        margin-top: 8px;
+        color: var(--orca-muted-foreground, #999);
+      }
+      #bgdialog button,
+      #bgdialog select {
+        padding: 4px 6px;
+        border: 1px solid var(--orca-border, #45464c);
+        border-radius: 4px;
+        font: inherit;
+        color: inherit;
+        background: var(--orca-background, #1c1d21);
+        cursor: pointer;
+      }
+      #bgdialog select option {
+        color: var(--orca-foreground, #ddd);
+        background: var(--orca-background, #1c1d21);
+      }
+      #bgdialog .bg-close {
+        padding: 0 6px;
+        border: 0;
+        background: none;
+        font-size: 16px;
+      }
+      #bgdialog .bg-suggest {
+        width: 100%;
+      }
+      #bgdialog input[type='range'] {
+        width: 112px;
+      }
+      #bgdialog output {
+        width: 34px;
+        text-align: right;
+      }
+      #bgdialog button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      #bgdialog :focus-visible {
+        outline: 2px solid var(--orca-ring, #7fb8ff);
+        outline-offset: 1px;
+      }
     </style>
   </head>
   <body>
@@ -1190,6 +1319,8 @@
     <div id="empty" hidden></div>
     <div id="tasks"></div>
     <div id="tip" hidden></div>
+    <dialog id="bgdialog" aria-labelledby="bgtitle"></dialog>
+    <input id="bgfile" type="file" hidden />
     <script type="module" src="src/panel.ts"></script>
   </body>
 </html>

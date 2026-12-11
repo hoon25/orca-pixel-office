@@ -12,6 +12,7 @@ document.write('<script src="data.js"><\/script><script src="avatars.js"><\/scri
   const settings = { theme: q.get('theme') || 'office', character: q.get('character') || 'pixel' }
   const listeners = []
   const store = new Map()
+  const storeListeners = []
   window.orca = {
     locale: q.get('lang') === 'ko' ? 'ko-KR' : 'en',
     plugin: {
@@ -28,9 +29,10 @@ document.write('<script src="data.js"><\/script><script src="avatars.js"><\/scri
     },
     storage: {
       async get(k) { return store.get(k) },
-      async set(k, v) { store.set(k, v) },
+      async set(k, v) { store.set(k, v); storeListeners.forEach((f) => f({ key: k })) },
       async keys() { return [...store.keys()] },
-      async delete(k) { store.delete(k) }
+      async delete(k) { store.delete(k); storeListeners.forEach((f) => f({ key: k })) },
+      onDidChange(f) { storeListeners.push(f) }
     },
     settings: {
       async get(k) { return settings[k] },

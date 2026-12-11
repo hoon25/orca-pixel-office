@@ -130,7 +130,30 @@ const KO = {
   moveDown: (name: string) => `${name} 아래로`,
   resetOrder: '만든 순서로 되돌리기',
   showAll: '모두 보이기',
-  newBots: '새 봇은 보이는 상태로 맨 아래 자리에 앉습니다.'
+  newBots: '새 봇은 보이는 상태로 맨 아래 자리에 앉습니다.',
+
+  // The gear's '배경과 화면 모드' and the window it opens.
+  background: '배경과 화면 모드',
+  close: '닫기',
+  noPhoto: '배경 이미지 없음',
+  pickPhoto: '내 컴퓨터에서 선택',
+  clearPhoto: '지우기',
+  screenMode: '화면 모드',
+  screenModes: { orca: 'Orca 따라가기', light: '밝음', dark: '다크' },
+  recommend: (mode: string) => `이미지 밝기 기준 · ${mode} 적용`,
+  fit: '이미지 맞춤',
+  fits: { cover: '채우기', contain: '맞추기' },
+  position: '기준 위치',
+  positions: { center: '가운데', 'top-left': '왼쪽 위', 'bottom-right': '오른쪽 아래' },
+  blur: '흐림',
+  lighten: '밝게',
+  darken: '어둡게',
+  shrinking: '이미지를 줄이는 중…',
+  badPhoto: '이미지를 열 수 없습니다. PNG, JPEG 또는 WebP를 골라 주세요.',
+  bigPhoto: '이미지를 저장할 크기로 줄이지 못했습니다. 다른 이미지를 골라 주세요.',
+  photoSaveFailed: (why: string) => `배경을 저장하지 못했습니다: ${why}`,
+  photoClearFailed: (why: string) => `배경을 지우지 못했습니다: ${why}`,
+  photoOnlyNew: '배경 이미지는 기본 사무실(NEW) 테마에서만 보입니다.'
 }
 
 export type Words = typeof KO
@@ -252,7 +275,29 @@ const EN: Words = {
   moveDown: (name) => `Move ${name} down`,
   resetOrder: 'Back to creation order',
   showAll: 'Show all',
-  newBots: 'New bots take the bottom seat, shown.'
+  newBots: 'New bots take the bottom seat, shown.',
+
+  background: 'Background & screen mode',
+  close: 'Close',
+  noPhoto: 'No background image',
+  pickPhoto: 'Choose from this computer',
+  clearPhoto: 'Remove',
+  screenMode: 'Screen mode',
+  screenModes: { orca: 'Follow Orca', light: 'Light', dark: 'Dark' },
+  recommend: (mode) => `Suits the image's brightness · use ${mode}`,
+  fit: 'Image fit',
+  fits: { cover: 'Fill', contain: 'Fit' },
+  position: 'Anchor',
+  positions: { center: 'Center', 'top-left': 'Top left', 'bottom-right': 'Bottom right' },
+  blur: 'Blur',
+  lighten: 'Lighten',
+  darken: 'Darken',
+  shrinking: 'Shrinking the image…',
+  badPhoto: "Couldn't open the image. Choose a PNG, JPEG or WebP.",
+  bigPhoto: "Couldn't shrink the image small enough to save. Choose another one.",
+  photoSaveFailed: (why) => `Couldn't save the background: ${why}`,
+  photoClearFailed: (why) => `Couldn't remove the background: ${why}`,
+  photoOnlyNew: 'The background image shows in the Office (New) theme only.'
 }
 
 /** Korean for any Korean tag (`ko`, `ko-KR`), English for everything else. */

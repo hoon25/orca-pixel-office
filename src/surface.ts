@@ -54,7 +54,16 @@ export type SurfaceTheme = {
   chips: { needs: Chip; working: Chip; done: Chip }
   /** CSS variables for the panel's name tags, chips and list in this theme (panel.html). */
   vars: Readonly<Record<string, string>>
+  /**
+   * Over a background photo: the bubbles' ink (alert, check, Zzz), strong enough on any photo,
+   * and the plate behind the Zzz.
+   */
+  photo: { ink: Palette; zzz: string }
 }
+
+/** The wall and floor over a background photo: see-through, the floor's dots all but gone. */
+const SEE_THROUGH = '76'
+const DOT_THROUGH = '06'
 
 /** A profile image sits in the chair back, one pixel of the chair left around it: higher than in scene.ts. */
 export const SURFACE_PORTRAIT_Y = 6
@@ -228,9 +237,12 @@ export function drawSurfaceBack(
   height: number,
   lit: readonly number[],
   t: SurfaceTheme,
-  portraits: readonly boolean[]
+  portraits: readonly boolean[],
+  photo = false
 ): void {
-  rect(back, t.wall, 0, 0, width, WALL)
+  // Over a photo the wall and floor are see-through, so the last paint is cleared first.
+  back.clearRect(0, 0, width, height)
+  rect(back, photo ? t.wall + SEE_THROUGH : t.wall, 0, 0, width, WALL)
   windowAt(back, t, 6)
   if (width >= 150) {
     windowAt(back, t, 38)
@@ -241,10 +253,10 @@ export function drawSurfaceBack(
   }
   rect(back, t.wallLine, 0, WALL - 3, width, 1)
   rect(back, t.base, 0, WALL - 2, width, 2)
-  rect(back, t.floor[0], 0, WALL, width, height - WALL)
+  rect(back, photo ? t.floor[0] + SEE_THROUGH : t.floor[0], 0, WALL, width, height - WALL)
   for (let y = WALL + 6; y < height; y += 13) {
     for (let x = 6; x < width; x += 13) {
-      rect(back, t.floor[1], x, y, 1, 1)
+      rect(back, photo ? t.floor[1] + DOT_THROUGH : t.floor[1], x, y, 1, 1)
     }
   }
   for (const index of lit) {
@@ -301,12 +313,13 @@ function drawBot(
   tick: number,
   flashing: boolean,
   t: SurfaceTheme,
-  portrait: boolean
+  portrait: boolean,
+  photo: boolean
 ): void {
   const { x, y } = cellOrigin(index)
   const state = stateOf(bot)
   const seat = index % t.id.length
-  const p: Palette = { ...t.ink, ...t.people[seat], I: t.id[seat], i: t.idDeep[seat] }
+  const p: Palette = { ...t.ink, ...t.people[seat], I: t.id[seat], i: t.idDeep[seat], ...(photo ? t.photo.ink : {}) }
   const hot = flashing && blinkOn(tick)
 
   // The seat plate: red while the bot needs its owner, only its line while it idles or cannot be read.
@@ -394,7 +407,10 @@ function drawBot(
   } else if (state === 'done') {
     drawSprite(ctx, BUBBLE_DONE, x + 33, y, p)
   } else if (asleep) {
-    // Zzz drifts up one letter at a time.
+    // Zzz drifts up one letter at a time; over a photo, on a plate of its own.
+    if (photo) {
+      rect(ctx, t.photo.zzz, x + 32, y + 2, 14, 16)
+    }
     const letters = Math.floor(tick / 4) % 4
     if (letters >= 1) {
       drawSprite(ctx, Z_SMALL, x + 33, y + 14, p)
@@ -430,10 +446,11 @@ export function drawSurfaceFront(
   tick: number,
   flashing: ReadonlySet<string>,
   t: SurfaceTheme,
-  portrait: (bot: Bot) => boolean
+  portrait: (bot: Bot) => boolean,
+  photo = false
 ): void {
   front.clearRect(0, 0, width, roomHeight(bots.length))
   bots.forEach((bot, index) => {
-    drawBot(front, bot, index, width, tick, flashing.has(bot.id), t, portrait(bot))
+    drawBot(front, bot, index, width, tick, flashing.has(bot.id), t, portrait(bot), photo)
   })
 }
