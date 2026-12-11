@@ -56,7 +56,7 @@ export type SurfaceTheme = {
   vars: Readonly<Record<string, string>>
   /**
    * Over a background photo: the bubbles' ink (alert, check, Zzz), strong enough on any photo,
-   * and the plate behind the Zzz.
+   * and the one-pixel line round the Zzz's letters, which have no plate there.
    */
   photo: { ink: Palette; zzz: string }
 }
@@ -167,6 +167,17 @@ function plate(ctx: CanvasRenderingContext2D, line: string, fill: string, x: num
   round(ctx, fill, x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1))
 }
 
+/** A one-pixel line round a sprite's pixels, sides and corners, for the sprite to be drawn over. */
+function outline(ctx: CanvasRenderingContext2D, sprite: Sprite, x: number, y: number, color: string): void {
+  sprite.forEach((row, sy) => {
+    for (let sx = 0; sx < row.length; sx++) {
+      if (row[sx] !== '.') {
+        rect(ctx, color, x + sx - 1, y + sy - 1, 3, 3)
+      }
+    }
+  })
+}
+
 /** Only the line of a seat plate: an empty seat, its light off. */
 function ring(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
   rect(ctx, color, x + 3, y, w - 6, 1)
@@ -264,12 +275,15 @@ export function drawSurfaceBack(
   }
   // The chair backs are on this layer too: a profile image goes between this layer and the front.
   // Behind an image the chair is only a neutral line around the floor's color, so the image keeps
-  // its own colors and no seat color frames it; the seat color stays in the name tag's dot. For a
-  // pixel person the chair is in the seat's color, and the front layer paints it again.
+  // its own colors and no seat color frames it; the seat color stays in the name tag's dot. Over a
+  // photo there is no chair behind an image: the image lies on the photo. For a pixel person the
+  // chair is in the seat's color, and the front layer paints it again.
   for (let i = 0; i < botCount; i++) {
     const y = cellOrigin(i).y + 5
     if (portraits[i]) {
-      plate(back, t.seatLine, t.floor[0], 15, y, 18, 21, 3)
+      if (!photo) {
+        plate(back, t.seatLine, t.floor[0], 15, y, 18, 21, 3)
+      }
     } else {
       round(back, t.id[i % t.id.length], 15, y, 18, 21, 3)
     }
@@ -336,10 +350,12 @@ function drawBot(
     // The panel puts the profile image in front of the chair back, between the back layer and
     // this one; this layer only paints over it: a veil of the floor while the bot idles, and the
     // corners cut round in the floor's color, as inside the chair. The image itself is never painted.
-    if (asleep) {
+    // Over a photo the panel's CSS cuts the corners and fades the idle image instead, so no floor
+    // color shows round or over it.
+    if (asleep && !photo) {
       rect(ctx, t.veil, x + 16, y + SURFACE_PORTRAIT_Y, PORTRAIT, PORTRAIT)
     }
-    for (const [dx, dy] of [
+    for (const [dx, dy] of photo ? [] : [
       [0, 0],
       [1, 0],
       [0, 1]
@@ -407,19 +423,22 @@ function drawBot(
   } else if (state === 'done') {
     drawSprite(ctx, BUBBLE_DONE, x + 33, y, p)
   } else if (asleep) {
-    // Zzz drifts up one letter at a time; over a photo, on a plate of its own.
-    if (photo) {
-      rect(ctx, t.photo.zzz, x + 32, y + 2, 14, 16)
+    // Zzz drifts up one letter at a time; over a photo, each letter in a line of its own.
+    const letter = (sprite: Sprite, lx: number, ly: number) => {
+      if (photo) {
+        outline(ctx, sprite, lx, ly, t.photo.zzz)
+      }
+      drawSprite(ctx, sprite, lx, ly, p)
     }
     const letters = Math.floor(tick / 4) % 4
     if (letters >= 1) {
-      drawSprite(ctx, Z_SMALL, x + 33, y + 14, p)
+      letter(Z_SMALL, x + 33, y + 14)
     }
     if (letters >= 2) {
-      drawSprite(ctx, Z_SMALL, x + 37, y + 9, p)
+      letter(Z_SMALL, x + 37, y + 9)
     }
     if (letters >= 3) {
-      drawSprite(ctx, Z_BIG, x + 41, y + 3, p)
+      letter(Z_BIG, x + 41, y + 3)
     }
   }
 
