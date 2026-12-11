@@ -2,9 +2,9 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
-## Unreleased
+## 1.3.0 (2026-12-11)
 
-- A new default theme, Office (New) (기본 사무실(NEW)), at the top of the theme list. The room is drawn anew: a plain floor, a seat plate under each desk that turns red when the bot needs you, people with five hair styles in front of a chair in each bot's own colour, which also marks its name, its workers' hats and its group in the list. It follows Orca's light or dark look. Cards, chips, name tags and the list are restyled, the emoji become line icons, and the text uses IBM Plex Sans and Lilex. With bot images, each image sits in its chair, dimmed while the bot idles.
+- A new default theme, Office (New) (기본 사무실(NEW)), at the top of the theme list. The room is drawn anew: a plain floor, a seat plate under each desk that turns red when the bot needs you, people with five hair styles in front of a chair in each bot's own colour, which also marks its name, its workers' hats and its group in the list. It follows Orca's light or dark look. Cards, chips, name tags and the list are restyled, the emoji become line icons, and the text uses IBM Plex Sans and Lilex. With bot images, each image sits in a plain outlined chair, not one in the bot's colour, which stays on its name tag; the image is dimmed while the bot idles.
 - Those who picked Office, or never picked a theme, now see Office (New). The office as it was is still in the list as Office (Classic) (기본 사무실(클래식)). Night office, cafe and workshop are unchanged.
 
 ## 1.2.0 (2026-12-10)
