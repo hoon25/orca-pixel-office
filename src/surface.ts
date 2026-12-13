@@ -336,10 +336,11 @@ function pressedAt(ctx: CanvasRenderingContext2D, t: SurfaceTheme, x: number, pa
 
 /**
  * The workshop's plants over the wall: two ferns in a terracotta planter on the shelf, vines from
- * it, a hanging planter between the second window and the board when the room is 141 wide or more,
- * and a vine along the top of the windows.
+ * it, a hanging planter between the windows and the board when the room is 141 wide or more and
+ * the planter ends at least two pixels left of the board (`board`, its left edge), and a vine along
+ * the top of the windows.
  */
-function greenery(ctx: CanvasRenderingContext2D, t: SurfaceTheme, width: number, pot: string): void {
+function greenery(ctx: CanvasRenderingContext2D, t: SurfaceTheme, width: number, pot: string, board: number): void {
   const shelf = width - 30
   fern(ctx, t, shelf + 3, 1)
   fern(ctx, t, shelf + 14, 2)
@@ -347,8 +348,9 @@ function greenery(ctx: CanvasRenderingContext2D, t: SurfaceTheme, width: number,
   rect(ctx, t.ink.T, shelf + 2, 10, 19, 1)
   tendril(ctx, t, shelf + 21, 8, 11, -1)
   tendril(ctx, t, shelf + 2, 11, 8, -1)
-  if (width >= 141) {
-    const x = width >= 150 ? 72 : 42
+  const x = width >= 150 ? 72 : 42
+  // The fern over the planter reaches 12 pixels right of `x`.
+  if (width >= 141 && x + 12 + 2 <= board) {
     rect(ctx, t.frame, x + 4, 0, 1, 5)
     fern(ctx, t, x - 1, 1)
     rect(ctx, pot, x + 1, 8, 8, 3)
@@ -387,16 +389,16 @@ export function drawSurfaceBack(
     windowAt(back, t, 38)
   }
   shelfAt(back, t, width - 30)
+  const board = width >= 116 ? Math.round(((width >= 150 ? 66 : 34) + width - 30) / 2) - 15 : width
   if (width >= 116) {
-    const x = Math.round(((width >= 150 ? 66 : 34) + width - 30) / 2) - 15
     if (t.garden) {
-      pressedAt(back, t, x, t.garden.paper)
+      pressedAt(back, t, board, t.garden.paper)
     } else {
-      boardAt(back, t, x)
+      boardAt(back, t, board)
     }
   }
   if (t.garden) {
-    greenery(back, t, width, t.garden.pot)
+    greenery(back, t, width, t.garden.pot, board)
   }
   rect(back, t.wallLine, 0, WALL - 3, width, 1)
   rect(back, t.base, 0, WALL - 2, width, 2)

@@ -105,3 +105,18 @@ test('a removed or unknown theme opens Office and saves it; every theme follows 
   await wall(panel)
   assert.ok(panel.room.calls.some(([color, , , width, height]) => color === '#f4ebc9' && width === 28 && height === 10))
 })
+
+test('the workshop hangs its planter only where it ends clear of the pressed plants', async () => {
+  const { drawSurfaceBack } = await import('../src/surface.ts')
+  const { themeFor } = await import('../src/themes.ts')
+  const workshop = themeFor('workshop')
+  /** Whether the room `width` wide has the hanging planter: its pot, 8 by 3, in the planters' color. */
+  function hangs(width) {
+    const calls = []
+    const ctx = { fillStyle: '', clearRect() {}, fillRect(x, y, w, h) { calls.push([this.fillStyle, x, y, w, h]) } }
+    drawSurfaceBack(ctx, 1, width, 100, [], workshop, [false])
+    return calls.some(([color, , y, w, h]) => color === workshop.garden.pot && y === 8 && w === 8 && h === 3)
+  }
+  // Too narrow; one window with room to spare; two windows where the board would touch it; two windows, wide.
+  assert.deepEqual([120, 144, 150, 164, 165, 215].map(hangs), [false, true, false, false, true, true])
+})
