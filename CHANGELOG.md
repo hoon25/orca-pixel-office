@@ -2,10 +2,11 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
-## 1.5.0 (2026-12-13)
+## 1.5.0 (2026-12-14)
 
 - **Your background in every room.** The background image from Background & screen mode (배경과 화면 모드) now shows in all four themes, not only Office, and every theme takes the screen mode (follow Orca, light or dark). In Evening office, Night office and Workshop the bubbles and Zzz take inks that read on their own floors.
 - **Large images now save.** A background image whose shrunk copy came out over 64 KiB, as most photos did, was not saved in 1.4.0. The copy is now made smaller until it fits, so any image you choose is kept.
+- **The latest room shows first.** With many bots and open items, the last read the panel keeps to show at once when it opens came out over 64 KiB and was refused without a word, so the panel opened on a room from days before. The read is now saved with less until it fits (working chats, mail and Runs go first, then the items' questions, then later items); one that still does not fit is not saved, and the older read is removed.
 - **A redesigned office: four rooms, each in light and dark.** Office (기본 사무실) is the default, as before.
   - Evening office (퇴근시간 사무실, new): Office's room at the end of the day, an apricot wall and a low sun over the city in light mode, a purple wall and the afterglow in dark mode.
   - Night office (야간 사무실, drawn anew): a night-duty room with a navy floor and a blue window with a crescent moon, stars and lit buildings, in both screen modes. The screen mode changes its cards, chips and name tags, and its name tags always have their own plate.
