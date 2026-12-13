@@ -6,7 +6,7 @@ const [repo, out] = process.argv.slice(2)
 mkdirSync(join(out, 'src'), { recursive: true })
 for (const file of readdirSync(join(repo, 'src')).filter((f) => f.endsWith('.ts'))) {
   let js = stripTypeScriptTypes(readFileSync(join(repo, 'src', file), 'utf8'), { mode: 'strip' })
-  js = js.replace(/from '(\.\/[a-z]+)'/g, "from '$1.js'")
+  js = js.replace(/from '(\.\/[a-z-]+)'/g, "from '$1.js'")
   writeFileSync(join(out, 'src', file.replace(/\.ts$/, '.js')), js)
 }
 let html = readFileSync(join(repo, 'panel.html'), 'utf8')
