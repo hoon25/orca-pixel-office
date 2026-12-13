@@ -8,14 +8,11 @@ import {
   botAt,
   CELL,
   cellOrigin,
-  drawBack,
-  drawFront,
   HEADER,
   LABEL_Y,
   litRows,
   PORTRAIT,
   PORTRAIT_X,
-  PORTRAIT_Y,
   roomLayout,
   roomWidth,
   ROW,
@@ -49,7 +46,7 @@ import {
 } from './background'
 import { T } from './strings'
 import { drawSurfaceBack, drawSurfaceFront, SURFACE_PORTRAIT_Y } from './surface'
-import { SCREEN, themeFor, type Theme } from './themes'
+import { SCREEN, themeFor, themeKey, type Theme } from './themes'
 
 const ACTIVITY_LABEL: Record<Activity, string> = T.activity
 const STATUS_LABEL: Record<Item['status'], string> = T.status
@@ -920,25 +917,15 @@ function draw(): void {
   renderClock()
   const flashing = new Set(flashUntil.keys())
   const lit = litRows(bots, tick, flashing)
-  // Office (New) paints the chair behind a profile image on the back layer, so it changes with them.
+  // The back layer paints a pixel person's chair and none behind a profile image, so it changes with them.
   const seatedRows = bots.map((bot) => portrait(bot) !== null)
   const onPhoto = photoShown()
   const shown = { theme, rows: bots.length, width, lit: lit.join(' '), seated: seatedRows.map(Number).join(''), photo: onPhoto }
-  // Office (New) draws its own room (src/surface.ts); the other themes share scene.ts's.
   if (!roomDrawn || (Object.keys(shown) as (keyof typeof shown)[]).some((key) => shown[key] !== roomDrawn?.[key])) {
-    if ('scene' in theme) {
-      drawSurfaceBack(roomCtx, bots.length, width, tall, lit, theme, seatedRows, onPhoto)
-    } else {
-      drawBack(roomCtx, bots.length, width, tall, lit, theme)
-    }
+    drawSurfaceBack(roomCtx, bots.length, width, tall, lit, theme, seatedRows, onPhoto)
     roomDrawn = shown
   }
-  const seated = (bot: Bot) => portrait(bot) !== null
-  if ('scene' in theme) {
-    drawSurfaceFront(ctx, bots, width, tick, flashing, theme, seated, onPhoto)
-  } else {
-    drawFront(ctx, bots, width, tick, flashing, theme, seated)
-  }
+  drawSurfaceFront(ctx, bots, width, tick, flashing, theme, (bot: Bot) => portrait(bot) !== null, onPhoto)
 }
 
 /** A bot's profile image once it has loaded, when bots show as images; otherwise the pixel person. */
@@ -969,7 +956,7 @@ function placePortraits(): void {
       }
       const { x, y } = cellOrigin(index)
       shown.style.left = `${(x + PORTRAIT_X) * scale}px`
-      shown.style.top = `${(y + ('scene' in theme ? SURFACE_PORTRAIT_Y : PORTRAIT_Y)) * scale}px`
+      shown.style.top = `${(y + SURFACE_PORTRAIT_Y) * scale}px`
       shown.style.width = shown.style.height = `${PORTRAIT * scale}px`
       return [shown]
     })
@@ -1564,9 +1551,8 @@ const SETTINGS = [
     title: T.theme,
     choices: [
       ['office', T.themes.office],
-      ['classic', T.themes.classic],
+      ['dusk', T.themes.dusk],
       ['night', T.themes.night],
-      ['cafe', T.themes.cafe],
       ['workshop', T.themes.workshop]
     ]
   },
@@ -1587,11 +1573,19 @@ function orcaDark(): boolean {
   return document.documentElement.classList.contains('dark')
 }
 
-/** Picking another theme in Settings repaints the room right away. */
+/**
+ * Picking another theme in Settings repaints the room right away. A saved theme the panel no longer
+ * has (`classic`, `cafe`) opens Office, and Office is saved in its place, so the gear's check and
+ * Orca's Settings show the theme on screen.
+ */
 async function loadTheme(): Promise<void> {
   const value = await orca.settings.get('theme')
-  chosen.theme = typeof value === 'string' ? value : 'office'
+  chosen.theme = themeKey(value)
   applyTheme()
+  if (typeof value === 'string' && value !== chosen.theme) {
+    // Not saved, the panel still shows Office and tries again the next time it opens.
+    await orca.settings.set('theme', chosen.theme).catch(() => {})
+  }
 }
 
 /**
@@ -1607,7 +1601,7 @@ function applyTheme(): void {
   draw()
   renderBackground()
 }
-// Office (New) follows Orca from light to dark and back.
+// The room follows Orca from light to dark and back, unless the screen mode is set.
 orca.on('theme', applyTheme)
 
 /**
@@ -1617,10 +1611,11 @@ orca.on('theme', applyTheme)
 function paintChrome(shown: Theme): void {
   const { card, chips } = shown
   const root = document.documentElement
-  root.dataset.look = 'scene' in shown ? shown.scene : ''
+  root.dataset.look = shown.scene
+  root.dataset.room = shown.room
   const style = root.style
   for (const [name, value] of [
-    ...('scene' in shown ? Object.entries(shown.vars) : []),
+    ...Object.entries(shown.vars),
     ['card-bg', card.bg],
     ['card-border', card.border],
     ['card-fg', card.fg],
@@ -1671,9 +1666,9 @@ function panelDark(): boolean {
   return screenDark(look.screen, orcaDark())
 }
 
-/** Whether the photo is behind the panel now: there is one, and the theme is Office (New). */
+/** Whether the photo is behind the panel now: there is one (every theme shows it). */
 function photoShown(): boolean {
-  return photo !== null && 'scene' in theme
+  return photo !== null
 }
 
 async function loadLook(): Promise<void> {
@@ -1844,9 +1839,6 @@ function fillBackground(): void {
   const buttons = element('div', 'bg-buttons')
   buttons.append(pick, clear)
   const lines: HTMLElement[] = [head, caption, buttons]
-  if (photo && !('scene' in theme)) {
-    lines.push(element('p', 'bg-hint', T.photoOnlyNew))
-  }
   lines.push(pickLine(T.screenMode, 'screen', look.screen, SCREEN_MODES, T.screenModes, (value) => void chooseLook('screen', value)))
   if (photo) {
     const suggested = photo.light === null ? null : photo.light ? 'light' : 'dark'

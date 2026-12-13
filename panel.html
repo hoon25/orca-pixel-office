@@ -844,11 +844,10 @@
       }
 
       /*
-       * Office (New) only, under data-look='surface' on <html> (src/panel.ts paintChrome): the
+       * Every theme, under data-look='surface' on <html> (src/panel.ts paintChrome): the
        * panel as surfaces with one-pixel lines. Cards float (a line and a faint shadow); an item's
        * lines are tied by a status bar on their left instead of a box; only the needs-you chip is
        * filled. A bot's seat color (--id-N, from src/themes.ts) marks its name and its group.
-       * The other themes keep the rules above as they are.
        * Fonts: IBM Plex Sans and Lilex (OFL 1.1, assets/fonts/LICENSE-*.txt), Latin only; Korean
        * falls back to the system font, and so does everything where the frame cannot load files.
        */
@@ -1164,7 +1163,7 @@
         --ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12.9 9.6A5.2 5.2 0 0 1 6.4 3.1a5.2 5.2 0 1 0 6.5 6.5z'/></svg>");
       }
       /*
-       * The background photo (src/background.ts), in Office (New) only: one photo laid behind the
+       * The background photo (src/background.ts), in every theme: one photo laid behind the
        * whole panel, from the summary to the list, under a veil and a blur. The wall and floor are
        * see-through (src/surface.ts); the summary, cards, list rows and name tags keep a surface of
        * their own, so their text reads the same on any photo.
@@ -1198,8 +1197,8 @@
       :root[data-look='surface'][data-photo='on'] #tasks {
         background: transparent;
       }
-      /* A profile image lies on the photo with no chair behind it; its corners cut as the chair cut them, one 16th a step. */
-      :root[data-look='surface'][data-photo='on'] .portrait {
+      /* A profile image lies on the floor or the photo with no chair behind it; its corners cut as the chair cut them, one 16th a step. */
+      :root[data-look='surface'] .portrait {
         clip-path: polygon(
           12.5% 0, 87.5% 0, 87.5% 6.25%, 93.75% 6.25%, 93.75% 12.5%, 100% 12.5%,
           100% 87.5%, 93.75% 87.5%, 93.75% 93.75%, 87.5% 93.75%, 87.5% 100%,
@@ -1217,6 +1216,16 @@
         border-radius: 4px;
       }
       :root[data-look='surface'][data-photo='on'] .label.tag > * {
+        padding-inline: 3px;
+        border-radius: 3px;
+        background: var(--card-bg);
+      }
+      /* Every theme but Office: the list's quieter text in the cards' quieter color. */
+      :root[data-look='surface']:not([data-room='office']) :is(#tasks .tail, #tasks .note, .history-fold) {
+        color: var(--card-muted);
+      }
+      /* The night office keeps its room dark in both modes, so a name tag always has its plate. */
+      :root[data-look='surface'][data-room='night'] .label.tag > * {
         padding-inline: 3px;
         border-radius: 3px;
         background: var(--card-bg);
@@ -1254,14 +1263,9 @@
       #bgdialog .bg-suggest {
         margin-top: 12px;
       }
-      #bgdialog .bg-caption,
-      #bgdialog .bg-hint {
+      #bgdialog .bg-caption {
         margin: 10px 0 8px;
         overflow-wrap: anywhere;
-      }
-      #bgdialog .bg-hint {
-        margin-top: 8px;
-        color: var(--orca-muted-foreground, #999);
       }
       #bgdialog button,
       #bgdialog select {

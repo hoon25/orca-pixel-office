@@ -10,7 +10,7 @@ A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. Every bot ge
 - **Workers on the floor.** Each worker a bot dispatched stands beside its desk in a hard hat. One stopped at a permission prompt or a question gets its own ❗.
 - **The details on hover.** A tooltip shows the open items, their pull requests, and the question the bot is asking you.
 - **A list under the room.** Every bot's open work, plus what it closed in the last seven days.
-- **Five themes.** Office (New), the default, which follows Orca's light or dark look; Office (Classic), the office as it was drawn before; night office, cafe and workshop. Show pixel people or your bots' own profile images.
+- **Four themes.** Office, the default; Evening office, the same room at sunset; Night office, a night-duty room with a crescent moon; and Workshop, an indoor greenhouse. Every theme follows the screen mode, light or dark. Show pixel people or your bots' own profile images.
 - **Your seating plan.** Reorder bots or hide the ones you do not want to see.
 
 Demo videos and updates: Instagram [@pixeloffice.bots](https://www.instagram.com/pixeloffice.bots/)
@@ -74,7 +74,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 - **Click to open what you see.** A bot (character, desk, name tag, card) opens its first item: Orca shows the chat the item was made in, with the item in the right sidebar; a bot with no open item opens its home. In the card, the item's title opens that item, a PR number its page, "1 from Juno" the item it was handed over for, and the approval chip the stopped worker's terminal. In the list under the room each line opens its own: a bot's name its home, an item (and its box, what it waits on, its working workers) the item, a chat with no item its tab, mail the home of the bot it went to, a Run its bot's home, a closed item in the last 7 days that item. An item and what belongs to it sit in one box; a 💬 after its title means the chat it was made in is working. When the item's chat is closed, Orca opens the item alone, and the note under the room says so. When something will not open, the note says why and the bot's folder workspace (`~/.orca/bots/<folder>`) opens instead.
 - **Themes** keep every chip and card at a contrast of at least 4.5:1. The "character behind the desk" setting swaps the pixel person for each bot's profile picture.
 - **A gear menu in the panel** changes the theme and the character, and reorders or hides bots. The same two settings are also in Orca's Settings → Plugins → Pixel Office.
-- **Background & screen mode** (under the gear): lay one image from this computer behind the whole panel in Office (New), with a blur (0–12 px), a light or dark veil (0–80%), fill or fit, and an anchor; and set the panel light or dark, or follow Orca. The image's brightness suggests a mode, used only when you press it. Cards, list rows and name tags keep their own surface, so their text stays at 4.5:1 or more with Orca's default theme colors (custom Orca themes were not measured). With no image the room is the pixel office as before.
+- **Background & screen mode** (under the gear): lay one image from this computer behind the whole panel in any theme, with a blur (0–12 px), a light or dark veil (0–80%), fill or fit, and an anchor; and set the panel light or dark, or follow Orca. The image's brightness suggests a mode, used only when you press it. Cards, list rows and name tags keep their own surface, so their text stays at 4.5:1 or more with Orca's default theme colors (custom Orca themes were not measured). With no image the room is the pixel office as before.
 
 ![Three Pixel Office panels side by side in the office, cafe and night themes, each with four bots at desks.](assets/screenshots/01.png)
 *Office, cafe and night.*
@@ -115,7 +115,7 @@ orca plugin types . && npx -p typescript tsc -p .   # type check
 orca plugin dev unload .
 ```
 
-There is no build step: Orca transpiles `src/*.ts` when the panel opens and reloads on save. With an installed copy enabled as well you get two panels, so disable one. To add a theme, add an entry to `src/themes.ts`, its names to `src/strings.ts`, and its key and label to the `theme` setting in `orca-plugin.json`. Office (New) draws its own room in `src/surface.ts` and has its own CSS in `panel.html` under `data-look='surface'`; the other themes share `src/scene.ts`.
+There is no build step: Orca transpiles `src/*.ts` when the panel opens and reloads on save. With an installed copy enabled as well you get two panels, so disable one. To add a theme, add an entry to `src/themes.ts`, its names to `src/strings.ts`, and its key and label to the `theme` setting in `orca-plugin.json`. Every theme draws its room in `src/surface.ts` on the grid in `src/scene.ts`, with its CSS in `panel.html` under `data-look='surface'` (and `data-room` for one theme's own rules).
 
 The store pictures in `assets/` are taken with made-up bots by `tools/screenshots/` (Node 22.13+ and Google Chrome): `node tools/screenshots/build.mjs . <site>`, serve `<site>` on port 8765, then `node tools/screenshots/shoot.mjs tools/screenshots/plan.json`. Details are in [tools/screenshots/README.md](tools/screenshots/README.md).
 

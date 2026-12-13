@@ -1,5 +1,5 @@
 // '배경과 화면 모드': the gear's row opens the window; a photo kept in storage shows behind
-// Office (New) when the panel opens again, follows another panel removing it, and can be removed
+// every theme when the panel opens again, follows another panel removing it, and can be removed
 // here without touching the character behind the desk. The screen mode is Orca's until set; the
 // mode the photo's brightness suggests is applied only when pressed.
 import { assert, test } from 'orca/testing'
@@ -92,10 +92,9 @@ test('a kept photo shows again, follows other panels, is removed alone, and the 
   await panel.setInSettings('backgroundPosition', 'bottom-right')
   assert.equal(panel.rootStyle['--photo-position'], 'bottom right')
 
-  // Another theme: the photo is kept but not shown, and the window says why.
-  await panel.setInSettings('theme', 'cafe')
-  assert.equal(root.dataset.photo, '')
-  assert.equal(bgdialog.querySelector('.bg-hint').textContent, '배경 이미지는 기본 사무실(NEW) 테마에서만 보입니다.')
+  // Every theme shows it, the workshop too.
+  await panel.setInSettings('theme', 'workshop')
+  assert.equal(root.dataset.photo, 'on')
   await panel.setInSettings('theme', 'office')
   assert.equal(root.dataset.photo, 'on')
 

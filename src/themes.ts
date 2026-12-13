@@ -1,76 +1,23 @@
 // The room's looks, one entry per theme: wall, floor, what hangs on the wall, the sprite colors a
-// theme repaints, and the colors of the panel's cards and status chips. In the themes scene.ts
-// draws, the people and bubbles look the same in every theme. Office (New) draws its own room
-// (src/surface.ts) and comes in a pair of colors, for Orca's light and dark looks.
+// theme repaints, and the colors of the panel's cards and status chips. Every theme is Office's room
+// (src/surface.ts) in its own colors and props, and comes in a pair of colors, for the screen's
+// light and dark modes: Office, the evening office, the night office and the workshop.
 // To add a theme: add an entry here and its key and label to `contributes.settings` in orca-plugin.json.
 //
 // Every theme follows the same rules:
 // - The floor stays quiet: its two colors are within 1.08:1 relative luminance of each other, and
-//   any pattern on it is 1-pixel dots or seams.
-// - What hangs on the wall belongs to that place; no office prop recolored.
+//   any pattern on it is 1-pixel dots.
+// - What hangs on the wall belongs to that place: the evening and night offices are the office at
+//   another hour, so they keep its window, shelf and board; the workshop grows plants over them.
 // - Cards and chips come from the theme, and every text in them is 4.5:1 or more against its background.
-import { drawSprite, PLANT, rect, type Palette } from './sprites'
+import type { Palette } from './sprites'
 import type { SurfaceTheme } from './surface'
 
 /** A status chip: its background and its text. */
 export type Chip = { bg: string; fg: string }
 
-export type Theme = PixelTheme | SurfaceTheme
-
-/** A theme drawn by scene.ts: its walls, floor and props over the shared people and desks. */
-export type PixelTheme = {
-  /** The wall, the trim line above the skirting, and the skirting. */
-  wall: string
-  trim: string
-  skirting: string
-  /** The floor's two tile colors, laid as a 16-pixel checkerboard. */
-  floor: readonly [string, string]
-  /** Paints the floor's pattern over the tiles, from `top` to `bottom` (sprite pixels). */
-  paintFloor(ctx: CanvasRenderingContext2D, width: number, top: number, bottom: number): void
-  /** Sprite colors the theme repaints: the desk (T t F f), the plant (G g P p), and K, which must stand out on the floor. */
-  colors: Palette
-  /** Paints what hangs on the wall (the wall is 24 sprite pixels tall) over the plain wall, given the room's width. */
-  decorate(ctx: CanvasRenderingContext2D, width: number, colors: Palette): void
-  /** The boxes over the room (a bot's card, its name tag) and the tooltip: background, border, text, quieter text. */
-  card: { bg: string; border: string; fg: string; muted: string }
-  /**
-   * Status chips, in the summary line, the list under the room and the tooltip. `approval` (a
-   * worker stopped at a prompt) takes the `needs` colors with a dashed ring; `done` also marks
-   * work that is waiting or planned.
-   */
-  chips: { needs: Chip; working: Chip; done: Chip }
-}
-
-/** The plant stands in the middle of the wall, on the skirting. */
-function plant(ctx: CanvasRenderingContext2D, width: number, colors: Palette): void {
-  drawSprite(ctx, PLANT, Math.floor((width - PLANT[0].length) / 2), 10, colors)
-}
-
-/** A board 34 wide at the right end: a frame, a surface, and three lines of notes. */
-function board(ctx: CanvasRenderingContext2D, width: number, frame: string, surface: string, notes: readonly string[]): void {
-  const x = width - 42
-  rect(ctx, frame, x, 3, 34, 14)
-  rect(ctx, surface, x + 1, 4, 32, 12)
-  ;[12, 18, 9].forEach((length, i) => rect(ctx, notes[i], x + 4, 7 + i * 3, length, 1))
-}
-
-/** A 1-pixel seam along the top and left edge of every 16-pixel floor tile. */
-function seams(color: string): PixelTheme['paintFloor'] {
-  return (ctx, width, top, bottom) => {
-    for (let y = top; y < bottom; y += 16) {
-      rect(ctx, color, 0, y, width, 1)
-    }
-    for (let x = 0; x < width; x += 16) {
-      rect(ctx, color, x, top, 1, bottom - top)
-    }
-  }
-}
-
-/** Where to hang two things 7 wide: midway between the window and the plant, and the plant and the right prop. */
-function gaps(width: number): number[] {
-  const mid = Math.floor(width / 2)
-  return [Math.floor((34 + mid - 5) / 2) - 3, Math.floor((mid + 5 + width - 42) / 2) - 3]
-}
+/** Every theme draws its room in src/surface.ts. */
+export type Theme = SurfaceTheme
 
 /**
  * Office (New): the same daytime office in Orca's light and dark looks, on low-saturation grey-blue
@@ -86,6 +33,7 @@ const PEOPLE: readonly Palette[] = [
 
 const OFFICE_LIGHT: SurfaceTheme = {
   scene: 'surface',
+  room: 'office',
   wall: '#f3f4f6',
   wallLine: '#d3d7de',
   base: '#c6cad3',
@@ -139,7 +87,6 @@ const OFFICE_LIGHT: SurfaceTheme = {
   lightOff: '#8d93a1',
   board: '#ffffff',
   note: '#d3d7de',
-  veil: '#e6e8eca6',
   glove: '#ffffff',
   card: { bg: '#ffffff', border: '#d0d4dc', fg: '#1f2330', muted: '#5a6172' },
   chips: {
@@ -176,6 +123,7 @@ const OFFICE_LIGHT: SurfaceTheme = {
 
 const OFFICE_DARK: SurfaceTheme = {
   scene: 'surface',
+  room: 'office',
   wall: '#1e2026',
   wallLine: '#343741',
   base: '#17181c',
@@ -229,7 +177,6 @@ const OFFICE_DARK: SurfaceTheme = {
   lightOff: '#5c6274',
   board: '#252830',
   note: '#454a57',
-  veil: '#262930a6',
   glove: '#f0f2f5',
   card: { bg: '#2f323b', border: '#454a57', fg: '#e6e9f0', muted: '#a3a9b8' },
   chips: {
@@ -264,223 +211,102 @@ const OFFICE_DARK: SurfaceTheme = {
   }
 }
 
+/**
+ * The evening office and the night office are Office (New)'s room in other colors, the same window,
+ * shelf, board and desks. `colors` are the wall, the floor's two colors, the line over the base,
+ * the base, the sky's two bands, the sun or the moon, the window's frame, the sill, the desk top
+ * and its edge. The cards, chips and name tags are in the screen's mode; the night office's room
+ * is at night in both, so only they change there.
+ */
+function recolor(dark: boolean, room: 'dusk' | 'night', colors: readonly string[], cardBg: string): SurfaceTheme {
+  const ui = dark ? OFFICE_DARK : OFFICE_LIGHT
+  const base = room === 'night' ? OFFICE_DARK : ui
+  // A dark room: light ink on the bubbles and the Zzz, and dark buildings behind the window.
+  const deep = room === 'night' || dark
+  const [wall, floor, dot, wallLine, line, sky, skyLow, light, frame, sill, desk, deskEdge] = colors
+  const check = deep ? '#93d7ac' : '#25663d'
+  return {
+    ...base,
+    room,
+    wall,
+    wallLine,
+    base: line,
+    skirting: line,
+    floor: [floor, dot],
+    seat: deep ? dot : wall,
+    seatLine: frame,
+    seatLineOff: wallLine,
+    frame,
+    sill,
+    sky: [sky, skyLow],
+    cloud: light,
+    city: deep ? '#223047' : '#ad7e78',
+    ink: { ...base.ink, D: desk, d: deskEdge, R: '#ac3044', X: '#ffffff', V: check, U: deep ? '#28323a' : '#ffffff', Z: deep ? '#e4e9ef' : '#414958' },
+    card: { ...ui.card, bg: cardBg, muted: dark ? '#c1c8d2' : '#47515d' },
+    chips: ui.chips,
+    vars: { ...ui.vars, 'tag-muted': dark ? '#d0d5de' : '#424954', 'needs-ink': dark ? '#ffa2aa' : '#92232d' },
+    photo: { ink: { ...ui.photo.ink, V: check }, zzz: ui.photo.zzz }
+  }
+}
+
+/** The evening office: an apricot wall and a low sun in the light mode, a purple wall and the afterglow in the dark. */
+const DUSK_LIGHT = recolor(false, 'dusk', ['#f1d4bf', '#e8d9ce', '#e3d4c9', '#bf998b', '#977b83', '#ce8e8a', '#f6ba8e', '#fff3cd', '#b39283', '#bf8760', '#bb916d', '#987052'], '#fff8f3')
+const DUSK_DARK = recolor(true, 'dusk', ['#352e43', '#322d39', '#36303d', '#605167', '#29253b', '#483552', '#995b56', '#ffce8a', '#735561', '#bb8862', '#bb967f', '#765d62'], '#342e39')
+/** The night office: a navy floor, a blue window with a crescent moon and lit buildings, in both modes. */
+const NIGHT_COLORS = ['#233653', '#192a41', '#1e2f46', '#465d78', '#192641', '#102343', '#425275', '#f6d38e', '#485d77', '#8e98a6', '#8999af', '#596b82']
+const NIGHT_LIGHT = recolor(false, 'night', NIGHT_COLORS, '#f6f9ff')
+const NIGHT_DARK = recolor(true, 'night', NIGHT_COLORS, '#283547')
+
+/**
+ * The workshop: Office's room as an indoor greenhouse. A vine over the windows, ferns in a
+ * terracotta planter on the shelf, a hanging planter where the room is wide enough, and three
+ * pressed plants where the work board was. A sunlit cream wall in the light mode, deep green with
+ * light leaves in the dark. `colors` are the wall, the floor's two colors, the line over the base,
+ * the base, the window frame (and sill), the sky's two bands, the cards, the desk top, the leaves,
+ * the stems and the planters' rim.
+ */
+function greenhouse(dark: boolean, colors: readonly string[]): SurfaceTheme {
+  const ui = dark ? OFFICE_DARK : OFFICE_LIGHT
+  const [wall, floor, dot, wallLine, line, frame, sky, skyLow, cardBg, desk, leaf, stem, rim] = colors
+  const check = dark ? '#a1dca7' : '#2a6a47'
+  return {
+    ...ui,
+    room: 'workshop',
+    wall,
+    wallLine,
+    base: line,
+    skirting: line,
+    floor: [floor, dot],
+    seat: dark ? dot : wall,
+    seatLine: wallLine,
+    seatLineOff: wallLine,
+    frame,
+    sill: frame,
+    sky: [sky, skyLow],
+    garden: dark ? { tip: '#b8c589', pot: '#b27856', paper: '#c6b795' } : { tip: '#719b50', pot: '#ba7150', paper: '#f4ebc9' },
+    ink: { ...ui.ink, D: desk, d: line, f: frame, G: leaf, g: stem, T: rim, R: '#aa3142', X: '#ffffff', V: check, U: dark ? '#28342f' : '#ffffff', Z: dark ? '#dce5df' : '#414b48' },
+    card: { ...ui.card, bg: cardBg, border: wallLine, muted: dark ? '#c0cac8' : '#47534f' },
+    vars: {
+      ...ui.vars,
+      'tag-muted': dark ? '#d1dbd4' : '#414b47',
+      'needs-ink': dark ? '#ffabb0' : '#94272e',
+      'room-line': wallLine,
+      'list-surface': cardBg
+    },
+    photo: { ink: { ...ui.photo.ink, V: check }, zzz: ui.photo.zzz }
+  }
+}
+const WORKSHOP_LIGHT = greenhouse(false, ['#f4e6c9', '#dfe5cc', '#d9dfc6', '#b7c3a1', '#758369', '#805e47', '#a9ccad', '#e9e8b9', '#fbf7e8', '#c0a071', '#779a4c', '#33694f', '#d79665'])
+const WORKSHOP_DARK = greenhouse(true, ['#283c32', '#29392f', '#2d3d33', '#445a46', '#54644c', '#886e50', '#31594c', '#588865', '#27352b', '#a08458', '#8cb870', '#508972', '#d79b6b'])
+
 export const THEMES = {
   office: OFFICE_LIGHT,
-  // The office as it was drawn before Office (New): kept under its own key, since `office` is now the new one.
-  classic: {
-    wall: '#ece5d8',
-    trim: '#ddd4c3',
-    skirting: '#8b7b6b',
-    floor: ['#a3b5c8', '#9eb0c3'],
-    paintFloor: seams('#93a6ba'),
-    colors: {},
-    decorate(ctx, width, colors) {
-      // A window: frame, sky, a cloud, the cross bars.
-      rect(ctx, '#ffffff', 8, 3, 22, 14)
-      rect(ctx, '#9fd3f5', 10, 5, 18, 10)
-      rect(ctx, '#ffffff', 13, 8, 6, 2)
-      rect(ctx, '#ffffff', 15, 7, 3, 1)
-      rect(ctx, '#ffffff', 18, 5, 2, 10)
-      rect(ctx, '#ffffff', 10, 9, 18, 1)
-      board(ctx, width, '#6b7a8f', '#ffffff', ['#4f7cff', '#e5484d', '#2fa36b'])
-      plant(ctx, width, colors)
-    },
-    card: { bg: '#ffffff', border: '#c9d3de', fg: '#2b2b3a', muted: '#4b5059' },
-    chips: {
-      needs: { bg: '#c62828', fg: '#ffffff' },
-      working: { bg: '#2f7d5a', fg: '#ffffff' },
-      done: { bg: '#4b5059', fg: '#ffffff' }
-    }
-  },
-  night: {
-    wall: '#2e3550',
-    trim: '#262c44',
-    skirting: '#171b2c',
-    floor: ['#3a445e', '#37415b'],
-    paintFloor: seams('#323b53'),
-    colors: {
-      T: '#7a5638',
-      t: '#906848',
-      F: '#5a3d27',
-      f: '#432c1b',
-      G: '#3a8f68',
-      g: '#2a6b4d',
-      P: '#9a5a3e',
-      p: '#7a452f',
-      K: '#dfe4f0'
-    },
-    decorate(ctx, width, colors) {
-      // The window at night: a moon and a few stars.
-      rect(ctx, '#6a7391', 8, 3, 22, 14)
-      rect(ctx, '#121835', 10, 5, 18, 10)
-      rect(ctx, '#f1e6b0', 12, 6, 3, 3)
-      rect(ctx, '#121835', 13, 6, 2, 2)
-      for (const [x, y] of [
-        [16, 12],
-        [22, 7],
-        [25, 12],
-        [11, 13]
-      ]) {
-        rect(ctx, '#ffffff', x, y, 1, 1)
-      }
-      rect(ctx, '#6a7391', 18, 5, 2, 10)
-      rect(ctx, '#6a7391', 10, 9, 18, 1)
-      // The whiteboard in the dark.
-      board(ctx, width, '#4a5570', '#aab2c2', ['#4a6fd8', '#c2453f', '#2f8a5c'])
-      plant(ctx, width, colors)
-    },
-    card: { bg: '#1f2538', border: '#46506b', fg: '#e6e9f2', muted: '#aab2c6' },
-    chips: {
-      needs: { bg: '#ff7b72', fg: '#1a1f2e' },
-      working: { bg: '#5fd3a0', fg: '#102019' },
-      done: { bg: '#aab2c6', fg: '#1a1f2e' }
-    }
-  },
-  cafe: {
-    wall: '#f5f2eb',
-    trim: '#dcd5c6',
-    skirting: '#6f8f7e',
-    floor: ['#dcd3c3', '#dcd3c3'],
-    paintFloor(ctx, width, top, bottom) {
-      // Terrazzo: one-pixel chips on a pale floor, laid the same way every time.
-      const chips = ['#b9ad97', '#e3a083', '#8fb0a0', '#c9bda8']
-      for (let y = top; y < bottom; y += 4) {
-        for (let x = (y / 4) % 2 === 0 ? 1 : 3; x < width; x += 7) {
-          const n = (x * 31 + y * 17) % 11
-          if (n < 3) {
-            rect(ctx, chips[(x + y) % chips.length], x, y + (n % 2), 1, 1)
-          }
-        }
-      }
-    },
-    colors: {
-      T: '#dcbf93',
-      t: '#ead4ae',
-      F: '#c29f72',
-      f: '#a8865a',
-      P: '#f5f2eb',
-      p: '#cfc6b3'
-    },
-    decorate(ctx, width, colors) {
-      // White subway tile.
-      for (let y = 0; y < 19; y += 4) {
-        rect(ctx, '#e6e0d4', 0, y + 3, width, 1)
-        for (let x = (y / 4) % 2 === 0 ? 0 : 5; x < width; x += 10) {
-          rect(ctx, '#e6e0d4', x, y, 1, 3)
-        }
-      }
-      // A tall steel window with a tree outside.
-      rect(ctx, '#33403a', 6, 2, 26, 17)
-      rect(ctx, '#d4ece6', 7, 3, 24, 15)
-      rect(ctx, '#9ccbb5', 9, 9, 8, 7)
-      rect(ctx, '#7fb69c', 11, 7, 5, 4)
-      rect(ctx, '#7fb69c', 19, 11, 9, 7)
-      rect(ctx, '#33403a', 18, 3, 1, 15)
-      rect(ctx, '#33403a', 7, 10, 24, 1)
-      // Two planters hanging from the ceiling, leaves trailing.
-      for (const x of gaps(width)) {
-        rect(ctx, '#c9bda8', x + 2, 0, 1, 5)
-        rect(ctx, '#f5f2eb', x, 5, 5, 3)
-        rect(ctx, '#33403a', x - 1, 5, 7, 1)
-        rect(ctx, '#2fa36b', x - 1, 4, 2, 1)
-        rect(ctx, '#2fa36b', x + 4, 4, 2, 1)
-        rect(ctx, '#22805a', x - 1, 8, 1, 4)
-        rect(ctx, '#2fa36b', x + 5, 8, 1, 3)
-        rect(ctx, '#2fa36b', x + 1, 8, 1, 6)
-        rect(ctx, '#22805a', x + 3, 8, 1, 2)
-      }
-      // A letter board menu: grooved felt, words of white letters, the price in yellow.
-      const x = width - 40
-      rect(ctx, '#33403a', x, 2, 32, 16)
-      rect(ctx, '#2a302d', x + 1, 3, 30, 14)
-      for (let y = 4; y < 17; y += 2) {
-        rect(ctx, '#313834', x + 1, y, 30, 1)
-      }
-      for (const [row, words, color] of [
-        [6, [4, 3], '#f5f2eb'],
-        [9, [3, 4], '#f5f2eb'],
-        [13, [2, 2], '#e8b04a']
-      ] as const) {
-        let left = x + 4
-        for (const letters of words) {
-          // A letter is 2 wide, a space between letters, two between words.
-          for (let i = 0; i < letters; i++, left += 3) {
-            rect(ctx, color, left, row, 2, 1)
-          }
-          left += 2
-        }
-      }
-      plant(ctx, width, colors)
-    },
-    card: { bg: '#fffdf8', border: '#d9d0bf', fg: '#2f3a35', muted: '#55605a' },
-    chips: {
-      needs: { bg: '#c0492f', fg: '#ffffff' },
-      working: { bg: '#4f7f66', fg: '#ffffff' },
-      done: { bg: '#5f6a63', fg: '#ffffff' }
-    }
-  },
-  workshop: {
-    wall: '#bfe3f2',
-    trim: '#a9d4e6',
-    skirting: '#5f8a3e',
-    floor: ['#94b46e', '#90b06a'],
-    paintFloor(ctx, width, top, bottom) {
-      // Grass: one-pixel blades, a row every 5 pixels, every other row shifted half a step.
-      for (let y = top + 2, row = 0; y < bottom; y += 5, row++) {
-        for (let x = row % 2 === 0 ? 2 : 5; x < width; x += 7) {
-          rect(ctx, '#7c9d57', x, y, 1, 1)
-        }
-      }
-    },
-    colors: {
-      T: '#d9b47c',
-      t: '#e6c591',
-      F: '#a87f4e',
-      f: '#8a6640'
-    },
-    decorate(ctx, width) {
-      // The woods behind: a pine every 9 pixels, all the way across.
-      for (let x = 1; x < width; x += 9) {
-        rect(ctx, '#3f6b45', x + 3, 8, 1, 1)
-        rect(ctx, '#3f6b45', x + 2, 9, 3, 2)
-        rect(ctx, '#3f6b45', x + 1, 11, 5, 2)
-        rect(ctx, '#3f6b45', x + 2, 13, 3, 1)
-        rect(ctx, '#3f6b45', x + 1, 14, 5, 1)
-        rect(ctx, '#3f6b45', x, 15, 7, 2)
-        rect(ctx, '#355c3b', x + 2, 17, 3, 4)
-      }
-      // A tent on the left, its door open.
-      for (let y = 11; y <= 20; y++) {
-        const half = y - 11
-        rect(ctx, '#e2733a', 17 - half, y, half * 2 + 1, 1)
-        if (y >= 13) {
-          rect(ctx, '#f0a35e', 19 - half, y, (half - 2) * 2 + 1, 1)
-        }
-      }
-      rect(ctx, '#3b2a20', 16, 15, 2, 6)
-      // A lantern hanging on a wooden post at the right.
-      const post = width - 14
-      rect(ctx, '#6b4a33', post, 3, 2, 18)
-      rect(ctx, '#3b2a20', post - 1, 7, 3, 1)
-      rect(ctx, '#f2c94c', post - 2, 8, 5, 4)
-      // Bunting from the tent to the lantern, rising and falling a pixel.
-      for (let x = 29, i = 0; x + 3 <= post - 3; x += 6, i++) {
-        const y = 3 + (i % 2)
-        const color = i % 2 === 0 ? '#f2c94c' : '#d9534f'
-        rect(ctx, color, x, y, 3, 1)
-        rect(ctx, color, x + 1, y + 1, 1, 1)
-      }
-    },
-    card: { bg: '#fbfaf3', border: '#c9d6b8', fg: '#26331f', muted: '#4f5b45' },
-    chips: {
-      needs: { bg: '#c0392b', fg: '#ffffff' },
-      working: { bg: '#2e6b3a', fg: '#ffffff' },
-      done: { bg: '#5b6152', fg: '#ffffff' }
-    }
-  }
+  dusk: DUSK_LIGHT,
+  night: NIGHT_LIGHT,
+  workshop: WORKSHOP_LIGHT
 } satisfies Record<string, Theme>
 
-type ThemeId = keyof typeof THEMES
+export type ThemeId = keyof typeof THEMES
 
 /**
  * Orca's own colors, light and dark, for a panel whose screen mode is set against Orca's look now
@@ -510,14 +336,19 @@ export const SCREEN: Record<'light' | 'dark', Readonly<Record<string, string>>> 
 }
 
 /** The colors a theme takes while Orca's look is dark, for the themes that follow it. */
-const DARK: Partial<Record<ThemeId, Theme>> = { office: OFFICE_DARK }
+const DARK: Record<ThemeId, Theme> = { office: OFFICE_DARK, dusk: DUSK_DARK, night: NIGHT_DARK, workshop: WORKSHOP_DARK }
 
 /**
- * The theme the `theme` setting names, or Office (New) when it names none we know, in Orca's dark
- * look when `dark`. `office` was the old office's key until Office (New) took it, so those who
- * picked the old office open the new one too; the old one is `classic` now.
+ * The theme key the `theme` setting opens: its own, or `office` for a value we do not know. The
+ * office drawn before Office (New) (`classic`) and the cafe (`cafe`) were removed; those who picked
+ * them open the office too.
  */
+export function themeKey(id: unknown): ThemeId {
+  return typeof id === 'string' && Object.hasOwn(THEMES, id) ? (id as ThemeId) : 'office'
+}
+
+/** The theme the `theme` setting names (see `themeKey`), in its dark colors when `dark` and it has them. */
 export function themeFor(id: unknown, dark = false): Theme {
-  const key = typeof id === 'string' && Object.hasOwn(THEMES, id) ? (id as ThemeId) : 'office'
-  return (dark && DARK[key]) || THEMES[key]
+  const key = themeKey(id)
+  return dark ? DARK[key] : THEMES[key]
 }

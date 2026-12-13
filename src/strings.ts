@@ -117,7 +117,7 @@ const KO = {
   gear: '설정',
   settingsLabel: 'Pixel Office 설정',
   theme: '테마',
-  themes: { office: '기본 사무실(NEW)', classic: '기본 사무실(클래식)', night: '야간 사무실', cafe: '카페', workshop: '워크샵' },
+  themes: { office: '기본 사무실', dusk: '퇴근시간 사무실', night: '야간 사무실', workshop: '워크샵' },
   character: '책상 뒤 캐릭터',
   characters: { pixel: '픽셀 사람', image: '봇 이미지' },
   seats: '봇 순서와 숨김',
@@ -152,8 +152,7 @@ const KO = {
   badPhoto: '이미지를 열 수 없습니다. PNG, JPEG 또는 WebP를 골라 주세요.',
   bigPhoto: '이미지를 저장할 크기로 줄이지 못했습니다. 다른 이미지를 골라 주세요.',
   photoSaveFailed: (why: string) => `배경을 저장하지 못했습니다: ${why}`,
-  photoClearFailed: (why: string) => `배경을 지우지 못했습니다: ${why}`,
-  photoOnlyNew: '배경 이미지는 기본 사무실(NEW) 테마에서만 보입니다.'
+  photoClearFailed: (why: string) => `배경을 지우지 못했습니다: ${why}`
 }
 
 export type Words = typeof KO
@@ -262,7 +261,7 @@ const EN: Words = {
   gear: 'Settings',
   settingsLabel: 'Pixel Office settings',
   theme: 'Theme',
-  themes: { office: 'Office (New)', classic: 'Office (Classic)', night: 'Night office', cafe: 'Café', workshop: 'Workshop' },
+  themes: { office: 'Office', dusk: 'Evening office', night: 'Night office', workshop: 'Workshop' },
   character: 'Behind the desk',
   characters: { pixel: 'Pixel person', image: 'Bot image' },
   seats: 'Bot order & hiding',
@@ -296,8 +295,7 @@ const EN: Words = {
   badPhoto: "Couldn't open the image. Choose a PNG, JPEG or WebP.",
   bigPhoto: "Couldn't shrink the image small enough to save. Choose another one.",
   photoSaveFailed: (why) => `Couldn't save the background: ${why}`,
-  photoClearFailed: (why) => `Couldn't remove the background: ${why}`,
-  photoOnlyNew: 'The background image shows in the Office (New) theme only.'
+  photoClearFailed: (why) => `Couldn't remove the background: ${why}`
 }
 
 /** Korean for any Korean tag (`ko`, `ko-KR`), English for everything else. */

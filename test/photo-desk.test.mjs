@@ -1,7 +1,7 @@
-// Over a background photo, a bot shown as its profile image has no chair behind the image and,
-// asleep, no square veil over it (the image shows as clearly as an awake one's), and a sleeping bot's Zzz has
-// no plate: each letter has a one-pixel shadow right of and under it instead, never a filled square
-// round it. Without a photo all is as before.
+// A bot shown as its profile image has no chair behind the image and, asleep, no square veil over
+// it (the image shows as clearly as an awake one's), with a background photo or without. A sleeping
+// bot's Zzz has no plate: over a photo each letter has a one-pixel shadow right of and under it
+// instead, never a filled square round it; without one, neither plate nor shadow.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +13,11 @@ const PHOTO = { version: 1, dataUrl: 'data:image/webp;base64,UklGRg==', width: 1
 const CHAIR = ['#cdd1d9', '#e6e8ec']
 const LETTER = '#465064'
 const LETTER_LINE = '#f7f8fa'
-const VEIL = '#e6e8eca6'
+
+/** Whether a call filled the profile image's square (16 by 16) over it: a veil. */
+function veiled(calls) {
+  return calls.some(([, , , width, height]) => width === 16 && height === 16)
+}
 
 /** Whether a call drew a chair color inside the first bot's chair back (x 15–32, rows 29–49 of the room). */
 function chair(calls) {
@@ -58,7 +62,7 @@ async function zzzCycle(panel) {
   return panel.byId.desks.calls
 }
 
-test('over a photo the profile image has no chair or veil square and the Zzz no plate, only a shadow under its letters', async () => {
+test('the profile image has no chair or veil square with a photo or without, and over a photo the Zzz has only a shadow under its letters', async () => {
   process.env.HOME = mkdtempSync(join(tmpdir(), 'pixel-office-home-'))
   const folder = join(process.env.HOME, '.orca', 'bots', 'omega')
   mkdirSync(folder, { recursive: true })
@@ -80,13 +84,14 @@ test('over a photo the profile image has no chair or veil square and the Zzz no 
   assert.ok(over.some(([color]) => color === LETTER))
   assert.ok(over.filter(([color]) => color === LETTER_LINE).every(([, , , width, height]) => width === 1 && height === 1))
   assert.equal(boxed(over), false)
-  assert.equal(over.some(([color]) => color === VEIL), false)
+  assert.equal(veiled(over), false)
 
-  // The photo removed: the chair is back, and the Zzz has neither plate nor shadow.
+  // The photo removed: still no chair and no veil, and the Zzz has neither plate nor shadow.
   await panel.setInStorage('background', null)
   assert.equal(globalThis.document.documentElement.dataset.photo, '')
-  assert.equal(chair(await frame(panel)), true)
+  assert.equal(chair(await frame(panel)), false)
   const plain = await zzzCycle(panel)
   assert.equal(plain.some(([color]) => color === LETTER_LINE || color === LETTER), false)
-  assert.ok(plain.some(([color]) => color === VEIL))
+  assert.equal(veiled(plain), false)
+  assert.equal(plain.some(([, , , width, height]) => width === 14 && height === 16), false)
 })

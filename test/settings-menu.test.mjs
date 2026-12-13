@@ -26,7 +26,7 @@ async function nightWall(panel) {
   await panel.advance(160)
   // The room is painted again only when it changes, so this is its last wall, not this frame's.
   const wall = panel.room.calls.findLast(([, x, y, , height]) => x === 0 && y === 0 && height === 24)
-  return wall?.[0] === '#2e3550'
+  return wall?.[0] === '#233653'
 }
 
 test('the gear menu saves a pick at once, puts it back when refused, and follows Settings', async () => {
@@ -43,17 +43,17 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
     manifest.contributes.settings.filter(({ key }) => ['theme', 'character'].includes(key)).map(({ enumLabels }) => enumLabels.length)
   )
   assert.deepEqual(menuText(panel), [
-    { title: '테마', rows: ['기본 사무실(NEW) ✓', '기본 사무실(클래식)', '야간 사무실', '카페', '워크샵'] },
+    { title: '테마', rows: ['기본 사무실 ✓', '퇴근시간 사무실', '야간 사무실', '워크샵'] },
     { title: '책상 뒤 캐릭터', rows: ['픽셀 사람 ✓', '봇 이미지'] }
   ])
-  assert.equal(document.activeElement, row(panel, '기본 사무실(NEW)'))
+  assert.equal(document.activeElement, row(panel, '기본 사무실'))
   // Under the settings, the row that opens the bot list.
   assert.equal(menu.querySelectorAll('.option').at(-1).textContent, '봇 순서와 숨김›')
 
   // A pick: saved, checked, applied to the room, the menu still open.
   await panel.click(row(panel, '야간 사무실'))
   assert.deepEqual(panel.settings.sets, [['theme', 'night']])
-  assert.deepEqual(menuText(panel)[0].rows, ['기본 사무실(NEW)', '기본 사무실(클래식)', '야간 사무실 ✓', '카페', '워크샵'])
+  assert.deepEqual(menuText(panel)[0].rows, ['기본 사무실', '퇴근시간 사무실', '야간 사무실 ✓', '워크샵'])
   assert.equal(await nightWall(panel), true)
   assert.equal(menu.hidden, false)
 
@@ -66,10 +66,10 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
   panel.settings.refuse = null
 
   // A change in Orca's Settings screen moves the check in the open menu.
-  await panel.setInSettings('theme', 'cafe')
+  await panel.setInSettings('theme', 'workshop')
   await panel.setInSettings('character', 'image')
   assert.deepEqual(menuText(panel), [
-    { title: '테마', rows: ['기본 사무실(NEW)', '기본 사무실(클래식)', '야간 사무실', '카페 ✓', '워크샵'] },
+    { title: '테마', rows: ['기본 사무실', '퇴근시간 사무실', '야간 사무실', '워크샵 ✓'] },
     { title: '책상 뒤 캐릭터', rows: ['픽셀 사람', '봇 이미지 ✓'] }
   ])
 
@@ -79,7 +79,7 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
   await panel.dispatch('keydown', { key: 'ArrowDown' })
   assert.equal(document.activeElement, row(panel, '봇 순서와 숨김›'))
   await panel.dispatch('keydown', { key: 'ArrowDown' })
-  assert.equal(document.activeElement, row(panel, '기본 사무실(NEW)'))
+  assert.equal(document.activeElement, row(panel, '기본 사무실'))
   await panel.dispatch('keydown', { key: 'ArrowUp' })
   await panel.dispatch('keydown', { key: 'ArrowUp' })
   assert.equal(document.activeElement, row(panel, '봇 이미지'))
@@ -90,7 +90,7 @@ test('the gear menu saves a pick at once, puts it back when refused, and follows
 
   // A press outside closes it; a press inside does not.
   await panel.click(gear)
-  await panel.dispatch('pointerdown', { target: row(panel, '카페') })
+  await panel.dispatch('pointerdown', { target: row(panel, '워크샵') })
   assert.equal(menu.hidden, false)
   await panel.dispatch('pointerdown', { target: panel.room })
   assert.equal(menu.hidden, true)

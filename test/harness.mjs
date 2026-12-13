@@ -398,8 +398,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       for (let i = 0; i < 6; i++) {
         room.calls = []
         await panel.advance(160)
-        // The blink of the themes scene.ts draws, and of Office (New) in Orca's light and dark looks.
-        seen ||= room.calls.some(([color]) => ['#f4a3a6', '#f8cfd066', '#3a2a3166'].includes(color))
+        // The blink in the light and dark modes.
+        seen ||= room.calls.some(([color]) => ['#f8cfd066', '#3a2a3166'].includes(color))
       }
       return seen
     },
