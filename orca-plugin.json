@@ -3,7 +3,7 @@
   "execution": "trusted-worker",
   "id": "pixel-office",
   "name": "Pixel Office",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Set your own background: lay any image from your computer behind a redesigned pixel office, with four new rooms (office, evening, night, workshop) in light or dark. Every Orca bot gets a desk, and you see at a glance who is working, who is done and who needs you.",
   "author": {
     "name": "ChangHoon Choi",

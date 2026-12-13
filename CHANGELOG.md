@@ -2,7 +2,7 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
-## Unreleased
+## 1.5.0 (2026-12-13)
 
 - **Your background in every room.** The background image from Background & screen mode (배경과 화면 모드) now shows in all four themes, not only Office, and every theme takes the screen mode (follow Orca, light or dark). In Evening office, Night office and Workshop the bubbles and Zzz take inks that read on their own floors.
 - **Large images now save.** A background image whose shrunk copy came out over 64 KiB, as most photos did, was not saved in 1.4.0. The copy is now made smaller until it fits, so any image you choose is kept.
