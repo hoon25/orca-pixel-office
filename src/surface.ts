@@ -1,19 +1,21 @@
-// The room of the Office (New) theme, drawn by its own code: the other themes share scene.ts.
+// The room of every theme (Office, the evening office, the night office and the workshop).
 // The room is one surface with one-pixel lines: a plain floor, and under every desk a seat plate a
 // step lighter that tells the bot's state (red when it needs its owner, only an outline while it
 // idles). A person sits facing you in front of a chair back in the bot's own color; the same color
-// marks its name tag, its workers' hats and its group in the list. A profile image sits in a
-// neutral chair instead, so no seat color frames it. The rows, the name tag and the
-// workers stand where scene.ts puts them, so the panel lays out the same in every theme.
-// The colors come in a pair, for Orca's light and dark looks (see themes.ts).
+// marks its name tag, its workers' hats and its group in the list. A profile image sits with nothing
+// behind it, so no seat color frames it and the image shows as clearly asleep as awake. The rows,
+// the name tag and the workers stand where scene.ts puts them.
+// The colors come in a pair, for the screen's light and dark modes (see themes.ts).
 import type { Bot } from './protocol'
-import { blinkOn, cellOrigin, PORTRAIT, roomHeight, ROW, shownWorkers, WALL, WORK_X, WORKER_ALERT_RISE, WORKER_STEP, WORKER_Y, workerList } from './scene'
+import { blinkOn, cellOrigin, roomHeight, ROW, shownWorkers, WALL, WORK_X, WORKER_ALERT_RISE, WORKER_STEP, WORKER_Y, workerList } from './scene'
 import { drawSprite, rect, type Palette, type Sprite } from './sprites'
 import type { Chip } from './themes'
 
 export type SurfaceTheme = {
-  /** Marks a theme that draws its room here rather than in scene.ts. */
+  /** The panel's CSS for this room, under `data-look` on `<html>` (panel.html). */
   scene: 'surface'
+  /** Which room: the window's view (clouds, a low sun, a crescent moon), the workshop's plants, and the panel's CSS under `data-room`. */
+  room: 'office' | 'dusk' | 'night' | 'workshop'
   /** The wall, the line over its base, the base, and the menu swatch's band (the base again). */
   wall: string
   wallLine: string
@@ -31,11 +33,15 @@ export type SurfaceTheme = {
   needsLine: string
   needsSeatHot: string
   needsLineHot: string
-  /** The window's frame, the sill under it and the shelf, the sky's two bands, a cloud. */
+  /** The window's frame, the sill under it and the shelf, the sky's two bands, a cloud (or the sun, or the moon). */
   frame: string
   sill: string
   sky: readonly [string, string]
   cloud: string
+  /** The buildings low in the window, in the evening and night offices. */
+  city?: string
+  /** The workshop's plants: the ferns' light tips, the planters, the pressed plants' paper. */
+  garden?: { tip: string; pot: string; paper: string }
   /** Each seat's own color (chair back, worker's hat, books and notes), and its shade, by seat. */
   id: readonly string[]
   idDeep: readonly string[]
@@ -47,8 +53,7 @@ export type SurfaceTheme = {
   lightOff: string
   board: string
   note: string
-  /** Laid over a profile image while its bot idles, and the hands in front of one. */
-  veil: string
+  /** The hands in front of a profile image. */
   glove: string
   card: { bg: string; border: string; fg: string; muted: string }
   chips: { needs: Chip; working: Chip; done: Chip }
@@ -65,7 +70,7 @@ export type SurfaceTheme = {
 const SEE_THROUGH = '76'
 const DOT_THROUGH = '06'
 
-/** A profile image sits in the chair back, one pixel of the chair left around it: higher than in scene.ts. */
+/** How far into its row a profile image's top sits: where a pixel person's chair back starts, one pixel in. */
 export const SURFACE_PORTRAIT_Y = 6
 
 // Sprites: one character per pixel, '.' empty.
@@ -207,14 +212,53 @@ function ring(ctx: CanvasRenderingContext2D, color: string, x: number, y: number
   }
 }
 
-/** A window, 26 by 13: a one-pixel frame, two bands of sky and clouds. In Orca's dark look it is still day, the sky a tone lower. */
+/** The stars by the moon, and the lit windows in the buildings. */
+const STAR = '#cbdcec'
+const LIT = '#ffe2a2'
+/** The buildings' heights, left to right; the second window starts three buildings on. */
+const SKYLINE = [2, 4, 3, 5, 2, 4, 3]
+
+/**
+ * A window, 26 by 13: a one-pixel frame and two bands of sky. Office's has clouds (in the dark mode
+ * it is still day, the sky a tone lower); the evening office's a low sun and the night office's a
+ * crescent moon and stars, each over a row of buildings with lit windows.
+ */
 function windowAt(ctx: CanvasRenderingContext2D, t: SurfaceTheme, x: number): void {
   rect(ctx, t.frame, x, 4, 26, 13)
-  rect(ctx, t.sky[0], x + 1, 5, 24, 6)
-  rect(ctx, t.sky[1], x + 1, 11, 24, 5)
-  rect(ctx, t.cloud, x + 4, 8, 7, 2)
-  rect(ctx, t.cloud, x + 6, 7, 3, 1)
-  rect(ctx, t.cloud, x + 16, 12, 6, 1)
+  if (t.city === undefined) {
+    rect(ctx, t.sky[0], x + 1, 5, 24, 6)
+    rect(ctx, t.sky[1], x + 1, 11, 24, 5)
+    rect(ctx, t.cloud, x + 4, 8, 7, 2)
+    rect(ctx, t.cloud, x + 6, 7, 3, 1)
+    rect(ctx, t.cloud, x + 16, 12, 6, 1)
+  } else {
+    rect(ctx, t.sky[0], x + 1, 5, 24, 11)
+    rect(ctx, t.sky[1], x + 1, 11, 24, 5)
+    if (t.room === 'night') {
+      // A crescent: a disc with the sky cut out of its upper right.
+      rect(ctx, t.cloud, x + 5, 6, 3, 3)
+      rect(ctx, t.sky[0], x + 6, 6, 2, 2)
+      for (const [dx, y] of [
+        [9, 9],
+        [16, 7],
+        [22, 8]
+      ]) {
+        rect(ctx, STAR, x + dx, y, 1, 1)
+      }
+    } else {
+      // The sun low over the buildings, its lower edge in the lower band's color.
+      rect(ctx, t.cloud, x + 16, 8, 4, 4)
+      rect(ctx, t.cloud, x + 15, 9, 6, 2)
+      rect(ctx, t.sky[1], x + 15, 11, 6, 1)
+    }
+    for (let i = 0; i < SKYLINE.length; i++) {
+      const h = SKYLINE[(i + (x === 6 ? 0 : 3)) % SKYLINE.length]
+      rect(ctx, t.city, x + 1 + i * 3, 16 - h, 3, h)
+      if (i % 2 === 1) {
+        rect(ctx, LIT, x + 2 + i * 3, 17 - h, 1, 1)
+      }
+    }
+  }
   rect(ctx, t.frame, x + 13, 5, 1, 11)
   rect(ctx, t.sill, x - 1, 17, 28, 1)
 }
@@ -249,7 +293,84 @@ function boardAt(ctx: CanvasRenderingContext2D, t: SurfaceTheme, x: number): voi
   }
 }
 
-/** Paints the back layer as scene.ts's `drawBack` does, in a surface theme. */
+/** A fern, 13 by 10: stems (s), leaves (l) and their light tips (h). */
+const FERN: Sprite = ['.....h.......', '....hh..l....', '..ll.h.ll....', '...ls.s...ll.', 'll..ss..lll..', '.ll..s.ss....', '...l.ss..hh..', '....ls.hhh...', '...lls.......', '.....s.......']
+/** Three pressed plants, 7 by 8 each, in their own greens. */
+const PRESSED: readonly Sprite[] = [
+  ['.....ll', '....lg.', '..l.s..', '..lgs..', '...s...', 'lls....', '.gs....', '..s....'],
+  ['...s...', '.llsll.', '..gsg..', '...s...', '.llsll.', '..gs...', '...s...', '...s...'],
+  ['...gg..', '..gglg.', '.lglgg.', '..ggsg.', '...gs..', '....s..', '....s..', '....s..']
+]
+const PRESSED_INK: Palette = { s: '#647250', g: '#607e4d', l: '#879451' }
+/** The lines between the pressed plants. */
+const PRESSED_LINE = '#b7a780'
+
+function fern(ctx: CanvasRenderingContext2D, t: SurfaceTheme, x: number, y: number): void {
+  drawSprite(ctx, FERN, x, y, { s: t.ink.g, l: t.ink.G, h: t.garden?.tip ?? '' })
+}
+
+/** A vine hanging `length` pixels down from (x, y), stepping a pixel sideways (`lean`) every five, a leaf every three. */
+function tendril(ctx: CanvasRenderingContext2D, t: SurfaceTheme, x: number, y: number, length: number, lean: number): void {
+  let dx = 0
+  for (let j = 0; j < length; j++) {
+    if (j % 5 === 3) {
+      dx += lean
+    }
+    rect(ctx, t.ink.g, x + dx, y + j, 1, 1)
+    if (j % 3 === 1) {
+      const left = j % 2 !== 0
+      rect(ctx, t.ink.G, x + dx + (left ? -2 : 1), y + j, 2, 2)
+      rect(ctx, t.ink.G, x + dx + (left ? -3 : 2), y + j + 1, 2, 1)
+    }
+  }
+}
+
+/** Where the work board was, 30 by 12: three pressed plants on paper. */
+function pressedAt(ctx: CanvasRenderingContext2D, t: SurfaceTheme, x: number, paper: string): void {
+  rect(ctx, t.frame, x, 5, 30, 12)
+  rect(ctx, paper, x + 1, 6, 28, 10)
+  rect(ctx, PRESSED_LINE, x + 10, 6, 1, 10)
+  rect(ctx, PRESSED_LINE, x + 20, 6, 1, 10)
+  PRESSED.forEach((plant, i) => drawSprite(ctx, plant, x + 2 + i * 10, 7, PRESSED_INK))
+}
+
+/**
+ * The workshop's plants over the wall: two ferns in a terracotta planter on the shelf, vines from
+ * it, a hanging planter between the windows and the board when the room is 141 wide or more and
+ * the planter ends at least two pixels left of the board (`board`, its left edge), and a vine along
+ * the top of the windows.
+ */
+function greenery(ctx: CanvasRenderingContext2D, t: SurfaceTheme, width: number, pot: string, board: number): void {
+  const shelf = width - 30
+  fern(ctx, t, shelf + 3, 1)
+  fern(ctx, t, shelf + 14, 2)
+  rect(ctx, pot, shelf + 3, 10, 17, 4)
+  rect(ctx, t.ink.T, shelf + 2, 10, 19, 1)
+  tendril(ctx, t, shelf + 21, 8, 11, -1)
+  tendril(ctx, t, shelf + 2, 11, 8, -1)
+  const x = width >= 150 ? 72 : 42
+  // The fern over the planter reaches 12 pixels right of `x`.
+  if (width >= 141 && x + 12 + 2 <= board) {
+    rect(ctx, t.frame, x + 4, 0, 1, 5)
+    fern(ctx, t, x - 1, 1)
+    rect(ctx, pot, x + 1, 8, 8, 3)
+    rect(ctx, pot, x + 3, 11, 4, 1)
+    tendril(ctx, t, x + 1, 9, 8, -1)
+  }
+  const end = width >= 150 ? 66 : 34
+  for (let i = 3; i < end; i++) {
+    const y = 2 + Math.floor(1.7 * Math.sin((i - 2) / 7))
+    rect(ctx, t.ink.g, i, y, 1, 1)
+    if (i % 6 === 2) {
+      rect(ctx, t.ink.G, i, y + 1, 3, 2)
+      rect(ctx, t.ink.G, i + 1, y + 3, 1, 1)
+    }
+  }
+  tendril(ctx, t, 3, 3, 10, 1)
+  tendril(ctx, t, end - 2, 3, 7, -1)
+}
+
+/** Paints the back layer of the room: the wall and what hangs on it, the floor, the blinking rows and the chair backs. */
 export function drawSurfaceBack(
   back: CanvasRenderingContext2D,
   botCount: number,
@@ -268,8 +389,16 @@ export function drawSurfaceBack(
     windowAt(back, t, 38)
   }
   shelfAt(back, t, width - 30)
+  const board = width >= 116 ? Math.round(((width >= 150 ? 66 : 34) + width - 30) / 2) - 15 : width
   if (width >= 116) {
-    boardAt(back, t, Math.round(((width >= 150 ? 66 : 34) + width - 30) / 2) - 15)
+    if (t.garden) {
+      pressedAt(back, t, board, t.garden.paper)
+    } else {
+      boardAt(back, t, board)
+    }
+  }
+  if (t.garden) {
+    greenery(back, t, width, t.garden.pot, board)
   }
   rect(back, t.wallLine, 0, WALL - 3, width, 1)
   rect(back, t.base, 0, WALL - 2, width, 2)
@@ -283,18 +412,12 @@ export function drawSurfaceBack(
     rect(back, t.flashRow, 0, cellOrigin(index).y, width, ROW)
   }
   // The chair backs are on this layer too: a profile image goes between this layer and the front.
-  // Behind an image the chair is only a neutral line around the floor's color, so the image keeps
-  // its own colors and no seat color frames it; the seat color stays in the name tag's dot. Over a
-  // photo there is no chair behind an image: the image lies on the photo. For a pixel person the
-  // chair is in the seat's color, and the front layer paints it again.
+  // Behind an image there is no chair: the image lies on the floor (or the photo), so it keeps its
+  // own colors and no seat color frames it; the seat color stays in the name tag's dot. For a pixel
+  // person the chair is in the seat's color, and the front layer paints it again.
   for (let i = 0; i < botCount; i++) {
-    const y = cellOrigin(i).y + 5
-    if (portraits[i]) {
-      if (!photo) {
-        plate(back, t.seatLine, t.floor[0], 15, y, 18, 21, 3)
-      }
-    } else {
-      round(back, t.id[i % t.id.length], 15, y, 18, 21, 3)
+    if (!portraits[i]) {
+      round(back, t.id[i % t.id.length], 15, cellOrigin(i).y + 5, 18, 21, 3)
     }
   }
 }
@@ -355,27 +478,10 @@ function drawBot(
   }
 
   const asleep = state === 'idle'
-  if (portrait) {
-    // The panel puts the profile image in front of the chair back, between the back layer and
-    // this one; this layer only paints over it: a veil of the floor while the bot idles, and the
-    // corners cut round in the floor's color, as inside the chair. The image itself is never painted.
-    // Over a photo the panel's CSS cuts the corners instead and an idle image is not veiled, so no
-    // floor color shows round or over it.
-    if (asleep && !photo) {
-      rect(ctx, t.veil, x + 16, y + SURFACE_PORTRAIT_Y, PORTRAIT, PORTRAIT)
-    }
-    for (const [dx, dy] of photo ? [] : [
-      [0, 0],
-      [1, 0],
-      [0, 1]
-    ]) {
-      for (const cx of [dx, PORTRAIT - 1 - dx]) {
-        for (const cy of [dy, PORTRAIT - 1 - dy]) {
-          rect(ctx, t.floor[0], x + 16 + cx, y + SURFACE_PORTRAIT_Y + cy, 1, 1)
-        }
-      }
-    }
-  } else {
+  // The panel puts a profile image between the back layer and this one, and its CSS cuts the
+  // corners round; this layer paints nothing over it, so an idle bot's image shows as clearly as an
+  // awake one's.
+  if (!portrait) {
     // The chair back in the seat's color; a bot that cannot be read has an empty chair.
     round(ctx, state === 'error' ? t.seatLine : p.I, x + 15, y + 5, 18, 21, 3)
     if (state !== 'error') {
@@ -466,7 +572,7 @@ function drawBot(
     })
 }
 
-/** Paints the front layer as scene.ts's `drawFront` does, in a surface theme. */
+/** Paints the front layer of the room: every bot at its desk, with its bubble and its workers. */
 export function drawSurfaceFront(
   front: CanvasRenderingContext2D,
   bots: readonly Bot[],

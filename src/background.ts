@@ -2,7 +2,7 @@
 // picked from this computer; a copy shrunk to at most 1440px on its long side is kept in the
 // plugin's storage under its own key (never in the repository, never with the bots' images), and
 // the small choices (mode, fit, position, blur, shade) are settings. With no photo the room is the
-// pixel office as before. Only Office (New) shows the photo; the screen mode applies to every theme.
+// pixel office as before. Every theme shows the photo and takes the screen mode.
 
 /** The storage key of the shrunk photo; the bots' images are under `avatar:`, apart from it. */
 export const BACKGROUND_KEY = 'background'

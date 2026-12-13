@@ -1,29 +1,8 @@
-// Draws the office one pixel at a time on a small grid; the panel scales it up nearest-neighbor.
-// Two layers: the room and its blinking floors at the back, the bots and their desks in front.
-// The panel puts the bots' profile images between them, at screen resolution.
+// The room's grid: where each bot's row, desk, name tag and workers go, how wide and tall the room
+// is and how far the panel scales it up (nearest-neighbor). src/surface.ts draws on this grid, in
+// two layers: the room and its blinking rows at the back, the bots and their desks in front, the
+// bots' profile images between them at screen resolution.
 import type { Bot, Item } from './protocol'
-import {
-  BUBBLE_ALERT,
-  BUBBLE_DONE,
-  DESK,
-  drawSprite,
-  HAND,
-  HEAD,
-  HEAD_ASLEEP,
-  HEAD_HAPPY,
-  LAPTOP,
-  MUG,
-  OUTFITS,
-  rect,
-  ROOM,
-  TORSO,
-  WORKER,
-  WORKER_ALERT,
-  Z_BIG,
-  Z_SMALL,
-  type Palette
-} from './sprites'
-import type { PixelTheme } from './themes'
 
 /**
  * One bot per row, top to bottom: its desk on the left, its workers and work on the right.
@@ -49,17 +28,13 @@ export const WORKER_STEP = 9
 const MAX_WORKERS = 10
 /** How tall the wall is, above the first row. */
 export const WALL = 24
-const TILE = 16
-/** The floor of a row that just started needing its owner, every other blink. */
-const FLASH = '#f4a3a6'
 
 /**
  * A bot's profile image sits behind its desk in place of the pixel person: a square this wide,
- * its top-left corner this far into the bot's row (sprite pixels).
+ * its left edge this far into the bot's row (sprite pixels); src/surface.ts says how far down.
  */
 export const PORTRAIT = 16
 export const PORTRAIT_X = 16
-export const PORTRAIT_Y = 9
 
 /** Screen pixels per sprite pixel for a panel this wide (screen pixels). */
 export function scaleFor(panelWidth: number): number {
@@ -150,106 +125,6 @@ export function blinkOn(tick: number): boolean {
   return Math.floor(tick / 3) % 2 === 0
 }
 
-function drawRoom(ctx: CanvasRenderingContext2D, width: number, height: number, theme: PixelTheme, colors: Palette): void {
-  rect(ctx, theme.wall, 0, 0, width, WALL)
-  rect(ctx, theme.trim, 0, WALL - 5, width, 2)
-  rect(ctx, theme.skirting, 0, WALL - 3, width, 3)
-  for (let y = WALL; y < height; y += TILE) {
-    for (let x = 0; x < width; x += TILE) {
-      rect(ctx, theme.floor[((x + y - WALL) / TILE) % 2], x, y, TILE, TILE)
-    }
-  }
-  theme.paintFloor(ctx, width, WALL, height)
-  theme.decorate(ctx, width, colors)
-}
-
-function drawBot(
-  ctx: CanvasRenderingContext2D,
-  bot: Bot,
-  index: number,
-  width: number,
-  tick: number,
-  flashing: boolean,
-  colors: Palette,
-  portrait: boolean
-): void {
-  const { x, y } = cellOrigin(index)
-  if (bot.error) {
-    // Nothing about the bot could be read: an empty desk.
-    drawSprite(ctx, DESK, x + 8, y + 25, colors)
-    drawSprite(ctx, MUG, x + 10, y + 23, colors)
-    drawSprite(ctx, LAPTOP, x + 20, y + 21, colors)
-    return
-  }
-  const palette = { ...colors, ...OUTFITS[index % OUTFITS.length] }
-  const asleep = bot.activity === 'idle' && !bot.needsYou
-  // A dozing head hangs low and nods slowly.
-  const headY = y + 10 + (asleep ? 1 + (Math.floor(tick / 6) % 2) : 0)
-
-  const done = bot.activity === 'done' && !bot.needsYou
-  // With a profile image, the panel shows it here, between the room and this layer.
-  if (!portrait) {
-    drawSprite(ctx, TORSO, x + 16, y + 19, palette)
-    const head = asleep ? HEAD_ASLEEP : done ? HEAD_HAPPY : HEAD
-    drawSprite(ctx, head, x + 18, headY, palette)
-  }
-
-  drawSprite(ctx, DESK, x + 8, y + 25, palette)
-  drawSprite(ctx, MUG, x + 10, y + 23, palette)
-  drawSprite(ctx, LAPTOP, x + 20, y + 21, palette)
-  // Typing: the hands take turns lifting off the desk with a spark, and the lid's light blinks.
-  const typing = bot.activity === 'working'
-  const lifted = typing ? tick % 2 : -1
-  if (!portrait) {
-    drawSprite(ctx, HAND, x + 17, y + 23 - (lifted === 0 ? 1 : 0), palette)
-    drawSprite(ctx, HAND, x + 29, y + 23 - (lifted === 1 ? 1 : 0), palette)
-  }
-  if (typing) {
-    const sparkX = lifted === 0 ? x + 14 : x + 32
-    rect(ctx, ROOM.W, sparkX, y + 19, 2, 1)
-    rect(ctx, ROOM.W, sparkX + (lifted === 0 ? -1 : 1), y + 21, 2, 1)
-  }
-  if (asleep || (typing && tick % 4 >= 2)) {
-    rect(ctx, ROOM.d, x + 23, y + 22, 2, 2)
-  }
-
-  if (bot.needsYou && flashing) {
-    // Just started needing its owner: the bubble shakes side to side and hops every step.
-    drawSprite(ctx, BUBBLE_ALERT, x + 30 + [0, 2, 0, -2][tick % 4], y + (tick % 2), palette)
-  } else if (bot.needsYou) {
-    drawSprite(ctx, BUBBLE_ALERT, x + 30, y + (Math.floor(tick / 3) % 2), palette)
-  } else if (done) {
-    drawSprite(ctx, BUBBLE_DONE, x + 30, y, palette)
-  } else if (asleep) {
-    // Zzz drifts up one letter at a time.
-    const letters = Math.floor(tick / 4) % 4
-    if (letters >= 1) {
-      drawSprite(ctx, Z_SMALL, x + 31, y + 12, palette)
-    }
-    if (letters >= 2) {
-      drawSprite(ctx, Z_SMALL, x + 36, y + 7, palette)
-    }
-    if (letters >= 3) {
-      drawSprite(ctx, Z_BIG, x + 41, y + 1, palette)
-    }
-  }
-
-  // Workers the bot handed work to stand in a line right of its desk for as long as they work.
-  // When more work than fit, the last place goes to the panel's "+N". One stopped at a permission
-  // prompt stands still under a ❗ and comes first, so it is never behind "+N".
-  workerList(bot)
-    .slice(0, shownWorkers(bot, width))
-    .forEach((worker, i) => {
-      const left = WORK_X + i * WORKER_STEP
-      if (worker.waiting) {
-        drawSprite(ctx, WORKER[0], left, y + WORKER_Y, palette)
-        drawSprite(ctx, WORKER_ALERT, left, y + WORKER_Y - WORKER_ALERT_RISE + 1 - (Math.floor(tick / 3) % 2), palette)
-      } else {
-        drawSprite(ctx, WORKER[(Math.floor(tick / 2) + i) % 2], left, y + WORKER_Y, palette)
-      }
-    })
-}
-
 /** The bot's workers across its items, the ones waiting on a person first. */
 export function workerList(bot: Bot): Item['workers'] {
   const workers = bot.items.flatMap((item) => item.workers)
@@ -273,44 +148,4 @@ export function shownWorkers(bot: Bot, width: number): number {
  */
 export function litRows(bots: readonly Bot[], tick: number, flashing: ReadonlySet<string>): number[] {
   return blinkOn(tick) ? bots.flatMap((bot, index) => (flashing.has(bot.id) ? [index] : [])) : []
-}
-
-/**
- * Paints the back layer, `width` wide and `height` tall, for `botCount` rows in `theme`: the room,
- * and the floors of the rows in `lit` blinking.
- */
-export function drawBack(
-  back: CanvasRenderingContext2D,
-  botCount: number,
-  width: number,
-  height: number,
-  lit: readonly number[],
-  theme: PixelTheme
-): void {
-  drawRoom(back, width, height, theme, { ...ROOM, ...theme.colors })
-  for (const index of lit) {
-    rect(back, FLASH, 0, cellOrigin(index).y, width, ROW)
-  }
-}
-
-/**
- * Paints the front layer (transparent), `width` wide, in `theme` for animation step `tick`; a step
- * is about a sixth of a second. The bots go here, over the room `drawBack` paints, so a profile
- * image put between the two sits behind the desk. The bots in `flashing` shake their bubble. A
- * bot for which `portrait` is true has no pixel person: the panel shows its image there.
- */
-export function drawFront(
-  front: CanvasRenderingContext2D,
-  bots: readonly Bot[],
-  width: number,
-  tick: number,
-  flashing: ReadonlySet<string>,
-  theme: PixelTheme,
-  portrait: (bot: Bot) => boolean
-): void {
-  const colors = { ...ROOM, ...theme.colors }
-  front.clearRect(0, 0, width, roomHeight(bots.length))
-  bots.forEach((bot, index) => {
-    drawBot(front, bot, index, width, tick, flashing.has(bot.id), colors, portrait(bot))
-  })
 }

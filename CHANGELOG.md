@@ -2,6 +2,16 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
+## Unreleased
+
+- Four themes: Office (기본 사무실), Evening office (퇴근시간 사무실, new), Night office (야간 사무실, drawn anew) and Workshop (워크샵, drawn anew). Office is Office (New) without "(New)".
+- Evening office is Office's room at the end of the day: an apricot wall and a low sun over the city in the light mode, a purple wall and the afterglow in the dark mode.
+- Night office is now a night-duty room: a navy floor, a blue window with a crescent moon, stars and lit buildings, in both screen modes. The screen mode changes its cards, chips and name tags, and its name tags always have their own plate.
+- Workshop is now Office's room as an indoor greenhouse: a vine over the windows, ferns in a terracotta planter on the shelf, a hanging planter in a wide enough room, and three pressed plants where the work board was. A sunlit cream wall in the light mode, deep green with light leaves in the dark mode. The forest campsite is gone.
+- Every theme takes the screen mode (follow Orca, light or dark) and shows the background image. In the evening office, night office and workshop the bubbles and Zzz take inks that read on their own floors.
+- Office (Classic) and Café are removed. A panel that had either one saved opens Office and saves Office in its place, so the gear menu and Orca's Settings show it checked.
+- With bot images, nothing is drawn behind a profile image any more, with a background image or without: no outlined chair, and an idle bot's image is no longer dimmed (the Zzz says it sleeps). Its corners are cut round as before.
+
 ## 1.4.0 (2026-12-11)
 
 - Background & screen mode (배경과 화면 모드), a new row under the gear between the theme and the character. Choose an image on this computer and Office (New) lays it behind the whole panel, from the summary to the list, with a blur (0–12 px, 2 by default), a veil that lightens or darkens it (0–80%, 18% by default), fill or fit, and an anchor (center, top left, bottom right). The wall and floor turn see-through over it; cards, list rows and name tags keep their own surface, and the bubbles (needs you, done) take a stronger ink, so text stays at 4.5:1 or more. A profile image lies straight on the image with no chair behind it, and the Zzz has no plate, only a one-pixel shadow right of and under its letters. The image is kept as a copy shrunk to at most 1440 px on its long side, in the plugin's storage; Remove brings back the pixel office, and the character behind the desk stays as chosen. Other themes keep the image but do not show it.

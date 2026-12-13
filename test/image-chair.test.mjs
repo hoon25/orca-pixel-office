@@ -1,5 +1,5 @@
-// In Office (New), a bot shown as its profile image sits in a neutral chair: no seat color fills
-// the chair behind the image, so the image is not framed in it. A pixel person keeps its colored chair.
+// In Office, a bot shown as its profile image sits with no chair behind it: no seat color frames
+// the image. A pixel person keeps its colored chair.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,7 +37,7 @@ test('in image mode the chair behind a profile image is not filled with the seat
   assert.equal(seatColored(await frame(panel, 'dark')), true)
   assert.equal(seatColored(await frame(panel, 'light')), true)
 
-  // Bot images: the image sits behind the desk, and its chair has no seat color, light and dark.
+  // Bot images: the image sits behind the desk with no seat color behind it, light and dark.
   await panel.setInSettings('character', 'image')
   assert.equal(panel.byId.portraits.children.length, 1)
   assert.equal(seatColored(await frame(panel, 'dark')), false)

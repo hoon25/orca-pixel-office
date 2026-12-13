@@ -21,7 +21,7 @@ test('a refused save stays noted through the 15-second reads until a later save 
   await panel.advance(15_000)
   assert.equal(note.textContent, '설정을 바꾸지 못했습니다: 권한이 없습니다')
   panel.settings.refuse = null
-  await panel.click(row(panel, '카페'))
+  await panel.click(row(panel, '워크샵'))
   assert.equal(note.textContent, '')
   await panel.dispatch('keydown', { key: 'Escape' })
 
