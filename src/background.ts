@@ -8,12 +8,20 @@
 export const BACKGROUND_KEY = 'background'
 const VERSION = 1
 
-/** Orca caps one stored value at 256 KiB of JSON; the photo's record stays under it with room to spare. */
-export const STORED_LIMIT = 262_144 - 1_024
+/**
+ * The most the photo's record may take, in bytes of its JSON. A panel's `orca.storage.set` reaches
+ * Orca as one message, and Orca's panel bridge refuses one over 64 KiB ("message too large"), long
+ * before the store's own 256 KiB for one value. The message around the record adds well under
+ * 1 KiB, so the record stays 1 KiB under 64 KiB.
+ */
+export const STORED_LIMIT = 65_536 - 1_024
 /** The longest side the copy is shrunk to; smaller photos keep their size. */
 export const LONG_SIDE = 1440
-/** Below this the copy is too coarse to be worth keeping: the save fails instead. */
+/** The copy is shrunk at quality 0.7 down to this side; a photo that still does not fit goes coarser. */
 const SMALLEST_SIDE = 480
+/** The qualities tried at the smallest side, then the side halved at the last one down to this. */
+const LAST_QUALITIES = [0.5, 0.3, 0.1, 0]
+const TINIEST_SIDE = 16
 
 export const SCREEN_MODES = ['orca', 'light', 'dark'] as const
 export const FITS = ['cover', 'contain'] as const
@@ -105,7 +113,9 @@ export function shrinkSize(width: number, height: number, side = LONG_SIDE): { w
 
 /**
  * The long sides and qualities tried in turn, until one copy fits in a stored value: 1440px first,
- * then a lower quality, then smaller by an eighth each time, down to 480px.
+ * then a lower quality, then smaller by an eighth each time, down to 480px. A photo that still does
+ * not fit (or one under 480px to begin with) goes down in quality at that side, and then halves at
+ * the lowest quality, so every photo is kept, however coarse.
  */
 export function encodeSteps(width: number, height: number): { side: number; quality: number }[] {
   const long = Math.max(width, height)
@@ -113,7 +123,39 @@ export function encodeSteps(width: number, height: number): { side: number; qual
   for (let side = Math.min(long, LONG_SIDE); side >= SMALLEST_SIDE; side = Math.floor(side * 0.875)) {
     steps.push({ side, quality: 0.7 })
   }
+  const last = steps[steps.length - 1].side
+  for (const quality of LAST_QUALITIES) {
+    steps.push({ side: last, quality })
+  }
+  for (let side = Math.floor(last / 2); side >= TINIEST_SIDE; side = Math.floor(side / 2)) {
+    steps.push({ side, quality: 0 })
+  }
   return steps
+}
+
+/** Whether a record fits in one stored value: its JSON, in UTF-8 bytes, at most `STORED_LIMIT`. */
+export function fits(stored: Stored): boolean {
+  return new TextEncoder().encode(JSON.stringify(stored)).length <= STORED_LIMIT
+}
+
+/**
+ * The first copy, in the order of `encodeSteps`, that fits in one stored value; null when none
+ * does. `encode` draws the photo at a size and returns it as a data URL at a quality.
+ */
+export function firstFit(
+  width: number,
+  height: number,
+  encode: (size: { width: number; height: number }, quality: number) => string,
+  about: { light: boolean | null; name: string }
+): Stored | null {
+  for (const { side, quality } of encodeSteps(width, height)) {
+    const size = shrinkSize(width, height, side)
+    const stored: Stored = { version: VERSION, dataUrl: encode(size, quality), ...size, light: about.light, name: about.name.slice(0, 200) }
+    if (fits(stored)) {
+      return stored
+    }
+  }
+  return null
 }
 
 /** The relative luminance (WCAG) of one sRGB channel value 0–255, made linear. */
@@ -165,21 +207,24 @@ export async function shrinkFile(file: File): Promise<Stored> {
     sampleCtx.drawImage(bitmap, 0, 0, 32, 24)
     const light = isLight(sampleCtx.getImageData(0, 0, 32, 24).data)
     const canvas = document.createElement('canvas')
-    for (const { side, quality } of encodeSteps(bitmap.width, bitmap.height)) {
-      const size = shrinkSize(bitmap.width, bitmap.height, side)
-      canvas.width = size.width
-      canvas.height = size.height
-      const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
-      ctx.clearRect(0, 0, size.width, size.height)
-      ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(bitmap, 0, 0, size.width, size.height)
-      const dataUrl = canvas.toDataURL('image/webp', quality)
-      const stored: Stored = { version: VERSION, dataUrl, ...size, light, name: file.name.slice(0, 200) }
-      if (new TextEncoder().encode(JSON.stringify(stored)).length <= STORED_LIMIT) {
-        return stored
-      }
+    const stored = firstFit(
+      bitmap.width,
+      bitmap.height,
+      (size, quality) => {
+        canvas.width = size.width
+        canvas.height = size.height
+        const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
+        ctx.clearRect(0, 0, size.width, size.height)
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(bitmap, 0, 0, size.width, size.height)
+        return canvas.toDataURL('image/webp', quality)
+      },
+      { light, name: file.name }
+    )
+    if (!stored) {
+      throw 'size' satisfies ShrinkError
     }
-    throw 'size' satisfies ShrinkError
+    return stored
   } finally {
     bitmap.close()
   }
