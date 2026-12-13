@@ -1,18 +1,20 @@
 [
  {
-  "url": "http://127.0.0.1:8765/stage.html?p=office:610:four,office:610:four:image",
+  "url": "http://127.0.0.1:8765/stage.html?p=dusk:610:four,office:610:four:image",
   "width": 1280,
   "height": 800,
   "out": "out/01.png",
   "wait": 3000,
   "acts": [
    {
-    "eval": "(()=>{const f=document.querySelectorAll('iframe')[0];f.contentWindow.location.replace(f.src+'&photo=lake&screen=light');return f.src})()",
-    "wait": 2500
+    "eval": "(async()=>{const w=document.querySelectorAll('iframe')[0].contentWindow;const img=new w.Image();img.src='alpine-lake.png';await img.decode();const s=Math.min(1,1440/Math.max(img.width,img.height));const c=w.document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const o=w.orca;const z=()=>new Promise((r)=>setTimeout(r,500));await o.settings.set('backgroundBlur',0);await z();await o.settings.set('backgroundShade',8);await z();await o.settings.set('screen','light');await z();await o.storage.set('background',{version:1,dataUrl:c.toDataURL('image/webp',0.82),width:c.width,height:c.height,light:true,name:'alpine-lake.webp'});return c.width})()",
+    "wait": 2500,
+    "log": true
    },
    {
-    "eval": "(()=>{const f=document.querySelectorAll('iframe')[1];f.contentWindow.location.replace(f.src+'&photo=harbor&screen=dark');return f.src})()",
-    "wait": 2500
+    "eval": "(async()=>{const w=document.querySelectorAll('iframe')[1].contentWindow;const img=new w.Image();img.src='alpine-lake.png';await img.decode();const s=Math.min(1,1440/Math.max(img.width,img.height));const c=w.document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const o=w.orca;const z=()=>new Promise((r)=>setTimeout(r,500));await o.settings.set('backgroundBlur',0);await z();await o.settings.set('backgroundShade',8);await z();await o.settings.set('screen','dark');await z();await o.storage.set('background',{version:1,dataUrl:c.toDataURL('image/webp',0.82),width:c.width,height:c.height,light:true,name:'alpine-lake.webp'});return c.width})()",
+    "wait": 2500,
+    "log": true
    }
   ]
  },

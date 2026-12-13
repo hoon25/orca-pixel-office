@@ -94,7 +94,7 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 - **A gear menu in the panel** changes the theme, the background and screen mode, and the character, and reorders or hides bots. The theme, the character, the screen mode and how the background image is laid are also in Orca's Settings → Plugins → Pixel Office.
 - **Background & screen mode** (under the gear; see [above](#background--screen-mode)): one image from this computer behind the whole panel in any theme, and the panel light, dark or following Orca. Cards, list rows and name tags keep their own surface, so their text stays at 4.5:1 or more with Orca's default theme colors (custom Orca themes were not measured). With no image the room is the pixel office as before.
 
-![Two Office panels with an image behind the whole panel: a pale skyline in light mode, a night harbor in dark mode with the bots' profile images.](assets/screenshots/01.png)
+![Two panels over the same pixel-art alpine lake at sunset: Evening office in light mode, and Office in dark mode with the bots' profile images.](assets/screenshots/01.png)
 *Your own image behind the room, light or dark, pixel people or profile images.*
 
 ![A tooltip over a bot that needs its owner, with the question it asks and the quick replies, next to a panel in the Workshop theme.](assets/screenshots/02.png)
