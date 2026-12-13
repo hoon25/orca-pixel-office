@@ -4,13 +4,15 @@ Only changes people can see are listed. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
-- Four themes: Office (기본 사무실), Evening office (퇴근시간 사무실, new), Night office (야간 사무실, drawn anew) and Workshop (워크샵, drawn anew). Office is Office (New) without "(New)".
-- Evening office is Office's room at the end of the day: an apricot wall and a low sun over the city in the light mode, a purple wall and the afterglow in the dark mode.
-- Night office is now a night-duty room: a navy floor, a blue window with a crescent moon, stars and lit buildings, in both screen modes. The screen mode changes its cards, chips and name tags, and its name tags always have their own plate.
-- Workshop is now Office's room as an indoor greenhouse: a vine over the windows, ferns in a terracotta planter on the shelf, a hanging planter in a wide enough room, and three pressed plants where the work board was. A sunlit cream wall in the light mode, deep green with light leaves in the dark mode. The forest campsite is gone.
-- Every theme takes the screen mode (follow Orca, light or dark) and shows the background image. In the evening office, night office and workshop the bubbles and Zzz take inks that read on their own floors.
-- Office (Classic) and Café are removed. A panel that had either one saved opens Office and saves Office in its place, so the gear menu and Orca's Settings show it checked.
+- **Your background in every room.** The background image from Background & screen mode (배경과 화면 모드) now shows in all four themes, not only Office, and every theme takes the screen mode (follow Orca, light or dark). In Evening office, Night office and Workshop the bubbles and Zzz take inks that read on their own floors.
+- **Large images now save.** A background image whose shrunk copy came out over 64 KiB, as most photos did, was not saved in 1.4.0. The copy is now made smaller until it fits, so any image you choose is kept.
+- **A redesigned office: four rooms, each in light and dark.** Office (기본 사무실) is the default, as before.
+  - Evening office (퇴근시간 사무실, new): Office's room at the end of the day, an apricot wall and a low sun over the city in light mode, a purple wall and the afterglow in dark mode.
+  - Night office (야간 사무실, drawn anew): a night-duty room with a navy floor and a blue window with a crescent moon, stars and lit buildings, in both screen modes. The screen mode changes its cards, chips and name tags, and its name tags always have their own plate.
+  - Workshop (워크샵, drawn anew): Office's room as an indoor greenhouse, with a vine over the windows, ferns in a terracotta planter, a hanging planter in a wide enough room and three pressed plants where the work board was. A sunlit cream wall in light mode, deep green with light leaves in dark mode. The forest campsite is gone.
+- Office is now called Office, without "(New)". Office (Classic) and Café are removed: a panel that had either one saved opens Office and saves Office in its place, so the gear menu and Orca's Settings show it checked.
 - With bot images, nothing is drawn behind a profile image any more, with a background image or without: no outlined chair, and an idle bot's image is no longer dimmed (the Zzz says it sleeps). Its corners are cut round as before.
+- New store pictures and README: a background showcase up front, the four rooms in light and dark, and the Background & screen mode window.
 
 ## 1.4.0 (2026-12-11)
 
