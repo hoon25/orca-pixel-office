@@ -9,12 +9,45 @@ export const BACKGROUND_KEY = 'background'
 const VERSION = 1
 
 /**
- * The most the photo's record may take, in bytes of its JSON. A panel's `orca.storage.set` reaches
- * Orca as one message, and Orca's panel bridge refuses one over 64 KiB ("message too large"), long
- * before the store's own 256 KiB for one value. The message around the record adds well under
- * 1 KiB, so the record stays 1 KiB under 64 KiB.
+ * The most one stored value may take. A panel's `orca.storage.set` reaches Orca as one message, and
+ * Orca's panel bridge refuses a message over 65,536 by its own count (`bridgeBytes`), long before
+ * the store's own 256 KiB for one value: Orca 1.4.308, app.asar
+ * `out/renderer/assets/use-plugin-frame-entry-*.js`, `Re=65536`, refused with "Message exceeds the
+ * size limit." (The guest preload before it, `out/main/plugin-frame-guest-preload.js`, has its own
+ * check at 66,560, worded "message too large"; either refuses the same messages.) The photo's
+ * record is held to this in bytes of its JSON, and the last read's whole message (`setBytes`) to
+ * it as well: 1 KiB under the bridge's line, for the message around a record and a later Orca
+ * counting a little differently.
  */
 export const STORED_LIMIT = 65_536 - 1_024
+
+/**
+ * The size Orca's panel bridge gives a message before it lets it through: Orca 1.4.308, the
+ * function `Hn` in the file named at `STORED_LIMIT`. Strings count their UTF-8 bytes, numbers 8,
+ * booleans, null and undefined 1, an array 8 and 4 more for each element, each object key 4 plus
+ * its bytes.
+ */
+export function bridgeBytes(value: unknown): number {
+  if (value === null || value === undefined || typeof value === 'boolean') {
+    return 1
+  }
+  if (typeof value === 'number') {
+    return 8
+  }
+  if (typeof value === 'string') {
+    return new TextEncoder().encode(value).length
+  }
+  if (Array.isArray(value)) {
+    return value.reduce((sum: number, one) => sum + 4 + bridgeBytes(one), 8)
+  }
+  return Object.entries(value as object).reduce((sum, [key, one]) => sum + 4 + bridgeBytes(key) + bridgeBytes(one), 0)
+}
+
+/** The size, by `bridgeBytes`, of the message a panel's `orca.storage.set(key, value)` sends to Orca. */
+export function setBytes(key: string, value: unknown): number {
+  return bridgeBytes({ orca: 1, kind: 'req', id: 0, method: 'storage.set', params: { key, value } })
+}
+
 /** The longest side the copy is shrunk to; smaller photos keep their size. */
 export const LONG_SIDE = 1440
 /** The copy is shrunk at quality 0.7 down to this side; a photo that still does not fit goes coarser. */
