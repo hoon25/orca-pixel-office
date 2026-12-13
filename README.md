@@ -2,20 +2,38 @@
 
 English | [한국어](README.ko.md)
 
-A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. Every bot gets a desk, and the room shows what each one is doing right now.
+A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. **Set your own background** behind it, in a **redesigned office** with four rooms, each in light and dark. Every bot gets a desk, and the room shows what each one is doing right now.
+
+<!-- showcase -->
+<p align="center"><img src="assets/showcase-background.png" width="360" alt="A Pixel Office panel in the Evening office theme over a pixel-art alpine lake at sunset: two bots at their desks, one needing you, with the work list below."></p>
 
 ![Pixel Office in action: bots typing at their desks, one starts needing you and its row blinks, another finishes with a check mark.](assets/demo.gif)
 
+- **Your own background.** Lay any image from your computer behind the whole panel, set its blur and veil, and pick the screen mode, light or dark, to match. See [Background & screen mode](#background--screen-mode).
+- **A redesigned office.** Four rooms drawn anew: Office, the default; Evening office, the same room at sunset; Night office, a night-duty room with a crescent moon; and Workshop, an indoor greenhouse. Every room comes in light and dark. Show pixel people or your bots' own profile images.
 - **Status at a glance.** Typing means working, a red ❗ bubble means the bot needs you, ✓ means it just finished, Zzz means idle.
 - **Workers on the floor.** Each worker a bot dispatched stands beside its desk in a hard hat. One stopped at a permission prompt or a question gets its own ❗.
 - **The details on hover.** A tooltip shows the open items, their pull requests, and the question the bot is asking you.
 - **A list under the room.** Every bot's open work, plus what it closed in the last seven days.
-- **Four themes.** Office, the default; Evening office, the same room at sunset; Night office, a night-duty room with a crescent moon; and Workshop, an indoor greenhouse. Every theme follows the screen mode, light or dark. Show pixel people or your bots' own profile images.
 - **Your seating plan.** Reorder bots or hide the ones you do not want to see.
 
 Demo videos and updates: Instagram [@pixeloffice.bots](https://www.instagram.com/pixeloffice.bots/)
 
 The panel speaks Korean when Orca's interface is in Korean, and English otherwise. It reads the language when it opens, so after changing Orca's language, close and reopen the panel. Every picture here was taken with made-up bots and made-up work.
+
+## Background & screen mode
+
+![Choose your background: the Evening office panel as drawn, next to the same panel over a pixel-art alpine lake at sunset.](assets/cover.png)
+
+Open the gear, then **Background & screen mode**, and choose an image on this computer. It goes behind the whole panel, from the summary line to the list, in every theme.
+
+- **Fill or fit**: fill the panel and crop the image, or fit all of it; keep its center, top left or bottom right in view.
+- **Blur** from 0 to 12 px (2 by default) and a **veil** from 0 to 80% (18% by default) that lightens the image in the light screen mode and darkens it in the dark one.
+- **Screen mode**: follow Orca's look (the default), light or dark. The image's brightness suggests a mode, applied only when you press it.
+- Cards, list rows and name tags keep their own surface, so their text stays readable over the picture. The bubbles and Zzz take inks that read on each room.
+- The image is kept as a shrunk copy in the plugin's own storage and never leaves this computer. **Remove** brings back the plain room.
+
+The screen mode and how the image is laid are also in Orca's Settings → Plugins → Pixel Office. The lake above is pixel art drawn in code for this project, shown in Evening office, light, fill (center), blur 0 px, veil 8%.
 
 ## Install
 
@@ -73,26 +91,26 @@ orca plugin open hoon25.pixel-office    # opens the panel in the right sidebar
 - **Recent history**: a fold per bot under the room lists what it closed in the last 7 days, with worker reports and pull requests.
 - **Click to open what you see.** A bot (character, desk, name tag, card) opens its first item: Orca shows the chat the item was made in, with the item in the right sidebar; a bot with no open item opens its home. In the card, the item's title opens that item, a PR number its page, "1 from Juno" the item it was handed over for, and the approval chip the stopped worker's terminal. In the list under the room each line opens its own: a bot's name its home, an item (and its box, what it waits on, its working workers) the item, a chat with no item its tab, mail the home of the bot it went to, a Run its bot's home, a closed item in the last 7 days that item. An item and what belongs to it sit in one box; a 💬 after its title means the chat it was made in is working. When the item's chat is closed, Orca opens the item alone, and the note under the room says so. When something will not open, the note says why and the bot's folder workspace (`~/.orca/bots/<folder>`) opens instead.
 - **Themes** keep every chip and card at a contrast of at least 4.5:1. The "character behind the desk" setting swaps the pixel person for each bot's profile picture.
-- **A gear menu in the panel** changes the theme and the character, and reorders or hides bots. The same two settings are also in Orca's Settings → Plugins → Pixel Office.
-- **Background & screen mode** (under the gear): lay one image from this computer behind the whole panel in any theme, with a blur (0–12 px), a light or dark veil (0–80%), fill or fit, and an anchor; and set the panel light or dark, or follow Orca. The image's brightness suggests a mode, used only when you press it. Cards, list rows and name tags keep their own surface, so their text stays at 4.5:1 or more with Orca's default theme colors (custom Orca themes were not measured). With no image the room is the pixel office as before.
+- **A gear menu in the panel** changes the theme, the background and screen mode, and the character, and reorders or hides bots. The theme, the character, the screen mode and how the background image is laid are also in Orca's Settings → Plugins → Pixel Office.
+- **Background & screen mode** (under the gear; see [above](#background--screen-mode)): one image from this computer behind the whole panel in any theme, and the panel light, dark or following Orca. Cards, list rows and name tags keep their own surface, so their text stays at 4.5:1 or more with Orca's default theme colors (custom Orca themes were not measured). With no image the room is the pixel office as before.
 
-![Three Pixel Office panels side by side in the office, cafe and night themes, each with four bots at desks.](assets/screenshots/01.png)
-*Office, cafe and night.*
+![Two Office panels with an image behind the whole panel: a pale skyline in light mode, a night harbor in dark mode with the bots' profile images.](assets/screenshots/01.png)
+*Your own image behind the room, light or dark, pixel people or profile images.*
 
-![A tooltip over a bot that needs its owner, with the question it asks and the quick replies, next to a panel in the workshop theme.](assets/screenshots/02.png)
+![A tooltip over a bot that needs its owner, with the question it asks and the quick replies, next to a panel in the Workshop theme.](assets/screenshots/02.png)
 *Hover a bot to read what it is asking.*
 
-![The gear menu with theme and character choices, and the list for ordering and hiding bots.](assets/screenshots/03.png)
-*Pick a theme, reorder or hide bots.*
+![The gear menu with the four themes, Background & screen mode and the character choice, next to the Background & screen mode window.](assets/screenshots/03.png)
+*Pick a theme, a background and the screen mode.*
 
-![The work list under the room, with one bot's recently closed items opened.](assets/screenshots/04.png)
+![The work list under the room in the Night office and Evening office themes, with each bot's recently closed items opened.](assets/screenshots/04.png)
 *Open work and the last seven days, per bot.*
 
-![Four panels, one per theme: office, night office, cafe and workshop.](assets/screenshots/05.png)
-*Office, night, cafe, workshop.*
+![Four panels in the light screen mode, one per theme: Office, Evening office, Night office and Workshop.](assets/screenshots/05.png)
+*Four rooms, redesigned: Office, Evening office, Night office, Workshop.*
 
-![Two panels where each bot's own profile image sits behind its desk instead of a pixel person.](assets/screenshots/06.png)
-*Seat your bots' own profile images at the desks.*
+![The same four themes in the dark screen mode.](assets/screenshots/06.png)
+*Every theme in light and dark.*
 
 How each state, chip and line is worked out, with more pictures, is in [docs/how-it-works.md](docs/how-it-works.md). What changed in 1.1.0, when clicks moved from bots to items, is in [docs/item-centric.md](docs/item-centric.md).
 
@@ -121,4 +139,4 @@ The store pictures in `assets/` are taken with made-up bots by `tools/screenshot
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Every sprite is drawn in code in `src/sprites.ts` and `src/surface.ts`; no outside art is used. The panel uses the IBM Plex Sans and Lilex fonts in `assets/fonts/`, under the SIL Open Font License 1.1 (`assets/fonts/LICENSE-*.txt`).
+MIT. See [LICENSE](LICENSE). Every sprite is drawn in code in `src/sprites.ts` and `src/surface.ts`; no outside art is used. The alpine lake in `assets/showcase-background.png` and `assets/cover.png` is pixel art drawn in code for this project, with no outside photo or art. The panel uses the IBM Plex Sans and Lilex fonts in `assets/fonts/`, under the SIL Open Font License 1.1 (`assets/fonts/LICENSE-*.txt`).

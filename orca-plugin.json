@@ -4,7 +4,7 @@
   "id": "pixel-office",
   "name": "Pixel Office",
   "version": "1.4.0",
-  "description": "A pixel-art office in your sidebar: every Orca bot gets a desk, and you see at a glance who is working, who is done and who needs you.",
+  "description": "Set your own background: lay any image from your computer behind a redesigned pixel office, with four new rooms (office, evening, night, workshop) in light or dark. Every Orca bot gets a desk, and you see at a glance who is working, who is done and who needs you.",
   "author": {
     "name": "ChangHoon Choi",
     "url": "https://github.com/hoon25"
@@ -14,38 +14,38 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "Two Pixel Office panels: pixel people at their desks on the left, the bots' own profile images on the right, each with status bubbles and current work."
+    "alt": "Choose your background: the Evening office panel as drawn, next to the same panel over a pixel-art alpine lake at sunset."
   },
   "screenshots": [
     {
       "path": "assets/screenshots/01.png",
-      "alt": "Three Pixel Office panels side by side in the office, cafe and night themes, each with four bots at desks.",
-      "caption": "Office, cafe and night."
+      "alt": "Two Office panels with an image behind the whole panel: a pale skyline in light mode, a night harbor in dark mode with the bots' profile images.",
+      "caption": "Your own image behind the room, light or dark, pixel people or profile images."
     },
     {
       "path": "assets/screenshots/02.png",
-      "alt": "A tooltip over a bot that needs its owner, with the question it asks and the quick replies, next to a panel in the workshop theme.",
+      "alt": "A tooltip over a bot that needs its owner, with the question it asks and the quick replies, next to a panel in the Workshop theme.",
       "caption": "Hover a bot to read what it is asking."
     },
     {
       "path": "assets/screenshots/03.png",
-      "alt": "The gear menu with theme and character choices, and the list for ordering and hiding bots.",
-      "caption": "Pick a theme, reorder or hide bots."
+      "alt": "The gear menu with the four themes, Background & screen mode and the character choice, next to the Background & screen mode window.",
+      "caption": "Pick a theme, a background and the screen mode."
     },
     {
       "path": "assets/screenshots/04.png",
-      "alt": "The work list under the room, with one bot's recently closed items opened.",
+      "alt": "The work list under the room in the Night office and Evening office themes, with each bot's recently closed items opened.",
       "caption": "Open work and the last seven days, per bot."
     },
     {
       "path": "assets/screenshots/05.png",
-      "alt": "Four panels, one per theme: office, night office, cafe and workshop.",
-      "caption": "Office, night, cafe, workshop."
+      "alt": "Four panels in the light screen mode, one per theme: Office, Evening office, Night office and Workshop.",
+      "caption": "Four rooms, redesigned: Office, Evening office, Night office, Workshop."
     },
     {
       "path": "assets/screenshots/06.png",
-      "alt": "Two panels where each bot's own profile image sits behind its desk instead of a pixel person.",
-      "caption": "Seat your bots' own profile images at the desks."
+      "alt": "The same four themes in the dark screen mode.",
+      "caption": "Every theme in light and dark."
     }
   ],
   "engines": {
