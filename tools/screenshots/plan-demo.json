@@ -1,0 +1,46 @@
+[
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=workshop:900:main:image&h=740&ui=light&lang=en",
+  "width": 940,
+  "height": 780,
+  "scale": 1,
+  "out": "out/demo-en/f.png",
+  "wait": 3000,
+  "acts": [
+   {
+    "eval": "(async()=>{const w=document.querySelectorAll('iframe')[0].contentWindow;const img=new w.Image();img.src='alpine-lake.png';await img.decode();const s=Math.min(1,1440/Math.max(img.width,img.height));const c=w.document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const o=w.orca;const z=()=>new Promise((r)=>setTimeout(r,500));await o.settings.set('backgroundBlur',0);await z();await o.settings.set('backgroundShade',14);await z();await o.settings.set('screen','light');await z();await o.storage.set('background',{version:1,dataUrl:c.toDataURL('image/webp',0.82),width:c.width,height:c.height,light:true,name:'alpine-lake.webp'});return c.width})()",
+    "wait": 2500,
+    "log": true
+   },
+   {
+    "eval": "(()=>{const w=document.querySelectorAll('iframe')[0].contentWindow;const demo=w.DEMO;let step=0,asked=0;w.DEMO=(lang)=>{const d=demo(lang,'main');const [a,b,,c]=d.bots;a.items[0].from=null;b.mail=[];d.bots[3]={...c,activity:'idle',lastClosed:null,lastActivityAt:Date.now()-2*3600e3};if(step<1){a.needsYou=false;a.needsSince=null;a.items[0].status='in_progress';a.items[0].ask=null}else a.needsSince=asked;if(step>=2)d.bots[1]={...b,activity:'done',items:[],runs:[],mail:[],lastActivityAt:Date.now(),lastClosed:{title:b.items[0].title,closedAt:Date.now(),note:''}};return d};const go=(s)=>{step=s;w.document.dispatchEvent(new w.Event('visibilitychange'))};go(0);setTimeout(()=>{asked=Date.now();go(1)},4500);setTimeout(()=>go(2),7900);return 'story'})()",
+    "wait": 2000,
+    "log": true
+   }
+  ],
+  "frames": 140,
+  "frameGap": 0
+ },
+ {
+  "url": "http://127.0.0.1:8765/stage.html?p=workshop:900:main:image&h=740&ui=light&lang=ko",
+  "width": 940,
+  "height": 780,
+  "scale": 1,
+  "out": "out/demo-ko/f.png",
+  "wait": 3000,
+  "acts": [
+   {
+    "eval": "(async()=>{const w=document.querySelectorAll('iframe')[0].contentWindow;const img=new w.Image();img.src='alpine-lake.png';await img.decode();const s=Math.min(1,1440/Math.max(img.width,img.height));const c=w.document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const o=w.orca;const z=()=>new Promise((r)=>setTimeout(r,500));await o.settings.set('backgroundBlur',0);await z();await o.settings.set('backgroundShade',14);await z();await o.settings.set('screen','light');await z();await o.storage.set('background',{version:1,dataUrl:c.toDataURL('image/webp',0.82),width:c.width,height:c.height,light:true,name:'alpine-lake.webp'});return c.width})()",
+    "wait": 2500,
+    "log": true
+   },
+   {
+    "eval": "(()=>{const w=document.querySelectorAll('iframe')[0].contentWindow;const demo=w.DEMO;let step=0,asked=0;w.DEMO=(lang)=>{const d=demo(lang,'main');const [a,b,,c]=d.bots;a.items[0].from=null;b.mail=[];d.bots[3]={...c,activity:'idle',lastClosed:null,lastActivityAt:Date.now()-2*3600e3};if(step<1){a.needsYou=false;a.needsSince=null;a.items[0].status='in_progress';a.items[0].ask=null}else a.needsSince=asked;if(step>=2)d.bots[1]={...b,activity:'done',items:[],runs:[],mail:[],lastActivityAt:Date.now(),lastClosed:{title:b.items[0].title,closedAt:Date.now(),note:''}};return d};const go=(s)=>{step=s;w.document.dispatchEvent(new w.Event('visibilitychange'))};go(0);setTimeout(()=>{asked=Date.now();go(1)},4500);setTimeout(()=>go(2),7900);return 'story'})()",
+    "wait": 2000,
+    "log": true
+   }
+  ],
+  "frames": 140,
+  "frameGap": 0
+ }
+]
