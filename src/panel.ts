@@ -39,11 +39,14 @@ import {
   readStored,
   SCREEN_MODES,
   screenDark,
+  setBytes,
   SHADE_MAX,
   shrinkFile,
+  STORED_LIMIT,
   type Stored,
   wash
 } from './background'
+import { LAST_READ_KEY, LAST_READ_VERSION, lastReadToStore } from './last-read'
 import { T } from './strings'
 import { drawSurfaceBack, drawSurfaceFront, SURFACE_PORTRAIT_Y } from './surface'
 import { SCREEN, themeFor, themeKey, type Theme } from './themes'
@@ -77,12 +80,9 @@ const MINUTE = 60_000
 const HISTORY_KEEP_MS = 2 * MINUTE
 const HISTORY_CHECK_MS = 15_000
 /**
- * Plugin storage keys: the last whole read, so an opening panel shows it before the first read
- * lands; and each bot's shrunk profile image, by `AVATAR_KEY` and the bot's id.
+ * Plugin storage keys: the last whole read (`LAST_READ_KEY`), so an opening panel shows it before
+ * the first read lands; and each bot's shrunk profile image, by `AVATAR_KEY` and the bot's id.
  */
-const LAST_READ_KEY = 'lastRead'
-/** The shape of the stored last read: one stored under another number is dropped, not drawn. */
-const LAST_READ_VERSION = 1
 const AVATAR_KEY = 'avatar:'
 /** The cards and the '+N' label end this far (screen pixels) from the panel's right edge at any scale, as the summary and the list do. */
 const EDGE = 8
@@ -1010,8 +1010,12 @@ async function loadAvatar(bot: Bot, image: HTMLImageElement): Promise<void> {
       // A bot whose image cannot be read keeps its name tag without one.
       return
     }
-    // Replaces the bot's older image; a panel without storage asks again next time.
-    orca.storage.set(storageKey, { avatar: bot.avatar, dataUrl: image.src }).catch(() => {})
+    // Replaces the bot's older image; a panel without storage asks again next time, and so does
+    // one whose image is too large for Orca to store.
+    const value = { avatar: bot.avatar, dataUrl: image.src }
+    if (setBytes(storageKey, value) <= STORED_LIMIT) {
+      orca.storage.set(storageKey, value).catch(() => {})
+    }
   }
   layout()
 }
@@ -1074,7 +1078,14 @@ async function refresh(): Promise<void> {
     stored = false
     noteNewNeeds()
     note.textContent = created.length === 0 ? T.noBots : saveError
-    orca.storage.set(LAST_READ_KEY, { version: LAST_READ_VERSION, bots: created, readAt }).catch(() => {})
+    // Cut down to fit; when even that does not, the read stored before goes, so an opening panel
+    // does not show a room days old.
+    const last = lastReadToStore(created, readAt)
+    if (last) {
+      orca.storage.set(LAST_READ_KEY, last).catch(() => {})
+    } else {
+      orca.storage.delete(LAST_READ_KEY).catch(() => {})
+    }
     if (!readWhole) {
       readWhole = true
       forgetAvatars().catch(() => {})

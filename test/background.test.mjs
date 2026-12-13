@@ -4,7 +4,7 @@
 import { assert, test } from 'orca/testing'
 
 globalThis.orca ??= { locale: 'ko-KR' }
-const { DEFAULT_LOOK, STORED_LIMIT, encodeSteps, firstFit, fits, isLight, readLook, readStored, screenDark, shrinkSize, wash, cssPosition } =
+const { DEFAULT_LOOK, STORED_LIMIT, bridgeBytes, encodeSteps, firstFit, fits, isLight, readLook, readStored, screenDark, setBytes, shrinkSize, wash, cssPosition } =
   await import('../src/background.ts')
 
 test('the settings read whole: unknown or missing values take the defaults, numbers stay in range', () => {
@@ -80,23 +80,18 @@ test('the copy is tried at 1440px first, then at a lower quality, then smaller d
   assert.equal(encodeSteps(300, 200).at(-1).side, 18)
 })
 
-/**
- * The size Orca's panel bridge gives a message before it lets it through (it refuses one over
- * 65,536): Orca 1.4.308, app.asar `out/renderer/assets/use-plugin-frame-entry-*.js`, function `Hn`.
- * Strings count their UTF-8 bytes, numbers 8, booleans and null 1, each object key 4 plus its bytes.
- */
-function bridgeBytes(value) {
-  if (value === null || typeof value === 'boolean') return 1
-  if (typeof value === 'number') return 8
-  if (typeof value === 'string') return new TextEncoder().encode(value).length
-  if (Array.isArray(value)) return 8 + value.reduce((sum, one) => sum + 4 + bridgeBytes(one), 0)
-  return Object.entries(value).reduce((sum, [key, one]) => sum + 4 + bridgeBytes(key) + bridgeBytes(one), 0)
-}
-
-/** The message a panel's `orca.storage.set(key, value)` sends to Orca. */
-function setMessage(key, value) {
-  return { orca: 1, kind: 'req', id: 123_456, method: 'storage.set', params: { key, value } }
-}
+test("a message is sized as Orca's panel bridge sizes it (Orca 1.4.308, `Hn`)", () => {
+  // Strings their UTF-8 bytes, numbers 8, booleans, null and undefined 1.
+  assert.equal(bridgeBytes('배a'), 4)
+  assert.equal(bridgeBytes(123_456_789), 8)
+  assert.deepEqual([true, null, undefined].map(bridgeBytes), [1, 1, 1])
+  // An array 8 and 4 for each element; each object key 4 plus its bytes.
+  assert.equal(bridgeBytes([]), 8)
+  assert.equal(bridgeBytes([1, 'ab']), 8 + 4 + 8 + 4 + 2)
+  assert.equal(bridgeBytes({ ab: null, c: [] }), 4 + 2 + 1 + 4 + 1 + 8)
+  // The message around a stored value: { orca, kind, id, method, params: { key, value } }.
+  assert.equal(setBytes('k', 'v') - bridgeBytes('v'), 16 + 11 + 14 + 21 + 10 + 8 + 9)
+})
 
 /** A record whose JSON is exactly `bytes` long, named `name`. */
 function recordOf(bytes, name = 'photo.png') {
@@ -110,13 +105,13 @@ test("a record fits up to the limit, one byte over does not, and at the limit Or
   const at = recordOf(STORED_LIMIT)
   assert.equal(fits(at), true)
   assert.equal(fits(recordOf(STORED_LIMIT + 1)), false)
-  assert.ok(bridgeBytes(setMessage('background', at)) <= 65_536)
+  assert.ok(setBytes('background', at) <= 65_536)
   // The longest name kept, 200 characters of three bytes each, counts in the record and still fits.
   const named = recordOf(STORED_LIMIT, '배'.repeat(200))
   assert.equal(fits(named), true)
-  assert.ok(bridgeBytes(setMessage('background', named)) <= 65_536)
+  assert.ok(setBytes('background', named) <= 65_536)
   // The 1.4.0 limit, 256 KiB of JSON, is far past what the bridge takes.
-  assert.ok(bridgeBytes(setMessage('background', recordOf(262_144 - 1_024))) > 65_536)
+  assert.ok(setBytes('background', recordOf(262_144 - 1_024)) > 65_536)
 })
 
 /** A stand-in encoder: a data URL of `perPixel(quality)` base64 characters for each pixel. */
