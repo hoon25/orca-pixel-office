@@ -19,7 +19,7 @@ A pixel-art office for your [Orca](https://www.onorca.dev) sidebar. **Set your o
 
 Demo videos and updates: Instagram [@pixeloffice.bots](https://www.instagram.com/pixeloffice.bots/)
 
-The panel speaks Korean when Orca's interface is in Korean, and English otherwise. It reads the language when it opens, so after changing Orca's language, close and reopen the panel. Every picture here was taken with made-up bots and made-up work.
+The panel speaks Korean when Orca's interface is in Korean, and English otherwise. It reads the language when it opens, so after changing Orca's language, close and reopen the panel. The work shown in every picture here is made up. The demo GIF at the top uses the author's real bot names and images; the other pictures use made-up bots.
 
 ## Background & screen mode
 
@@ -139,4 +139,4 @@ The store pictures in `assets/` are taken with made-up bots by `tools/screenshot
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Every sprite is drawn in code in `src/sprites.ts` and `src/surface.ts`; no outside art is used. The alpine lake in `assets/showcase-background.png` and `assets/cover.png` is pixel art drawn in code for this project, with no outside photo or art. The panel uses the IBM Plex Sans and Lilex fonts in `assets/fonts/`, under the SIL Open Font License 1.1 (`assets/fonts/LICENSE-*.txt`).
+MIT. See [LICENSE](LICENSE). Every sprite is drawn in code in `src/sprites.ts` and `src/surface.ts`; no outside art is used. The alpine lake in `assets/showcase-background.png` and `assets/cover.png` is pixel art drawn in code for this project, with no outside photo or art. The exception is the demo GIF (`assets/demo.gif`, `assets/demo-ko.gif`): its background image and bot images come from the author's own setup. The panel uses the IBM Plex Sans and Lilex fonts in `assets/fonts/`, under the SIL Open Font License 1.1 (`assets/fonts/LICENSE-*.txt`).

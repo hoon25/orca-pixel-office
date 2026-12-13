@@ -19,7 +19,7 @@
 
 데모 영상과 업데이트 소식: 인스타그램 [@pixeloffice.bots](https://www.instagram.com/pixeloffice.bots/)
 
-패널의 글자는 Orca 화면 언어가 한국어이면 한국어로, 그 밖에는 영어로 나옵니다. 언어는 패널을 열 때 읽으므로, Orca 언어를 바꾸면 패널을 닫았다 다시 열어야 반영됩니다. 이 README의 움직이는 그림은 한국어 화면이고 나머지 그림은 영어 화면이며, 모두 지어낸 봇과 일로 찍었습니다.
+패널의 글자는 Orca 화면 언어가 한국어이면 한국어로, 그 밖에는 영어로 나옵니다. 언어는 패널을 열 때 읽으므로, Orca 언어를 바꾸면 패널을 닫았다 다시 열어야 반영됩니다. 이 README의 움직이는 그림은 한국어 화면이고 나머지 그림은 영어 화면이며, 그림에 나오는 일은 모두 지어낸 것입니다. 맨 위 움직이는 그림만 지은이의 실제 봇 이름과 이미지를 쓰고, 나머지 그림은 지어낸 봇으로 찍었습니다.
 
 ## 배경과 화면 모드
 
@@ -139,4 +139,4 @@ orca plugin dev unload .
 
 ## 라이선스
 
-MIT 라이선스입니다. [LICENSE](LICENSE)를 보세요. 모든 스프라이트는 `src/sprites.ts`와 `src/surface.ts`에 코드로 직접 그렸고, 외부 그림은 쓰지 않습니다. `assets/showcase-background.png`와 `assets/cover.png`의 산속 호수는 이 프로젝트를 위해 코드로 직접 그린 도트 그림이며, 외부 사진이나 그림을 쓰지 않았습니다. 패널은 `assets/fonts/`의 IBM Plex Sans, Lilex 글꼴을 SIL Open Font License 1.1로 씁니다(`assets/fonts/LICENSE-*.txt`).
+MIT 라이선스입니다. [LICENSE](LICENSE)를 보세요. 모든 스프라이트는 `src/sprites.ts`와 `src/surface.ts`에 코드로 직접 그렸고, 외부 그림은 쓰지 않습니다. `assets/showcase-background.png`와 `assets/cover.png`의 산속 호수는 이 프로젝트를 위해 코드로 직접 그린 도트 그림이며, 외부 사진이나 그림을 쓰지 않았습니다. 예외는 데모 GIF(`assets/demo.gif`, `assets/demo-ko.gif`)이며, 그 배경 이미지와 봇 이미지는 지은이 자신의 설정에서 가져왔습니다. 패널은 `assets/fonts/`의 IBM Plex Sans, Lilex 글꼴을 SIL Open Font License 1.1로 씁니다(`assets/fonts/LICENSE-*.txt`).
