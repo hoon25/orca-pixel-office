@@ -243,7 +243,14 @@ export function itemView(box: HTMLElement, foldAll: HTMLButtonElement, tools: To
     const said = group.rank === 2 ? sortWorks(group.works.filter((work) => rankOf(work) === 2)).find((work) => work.wait) : undefined
     node.append(strip(group, id, strips), ...nowLines(group, said))
     // Each line by itself, not the card: what is read must stay when lines over it in the card change.
-    ;[...node.children].forEach((line, i) => ((line as HTMLElement).dataset.key = `${id}|${i}`))
+    // So it goes by what it is or says, never by its place.
+    const seen = new Map<string, number>()
+    for (const line of [...node.children] as HTMLElement[]) {
+      const name = line.classList.contains('now') ? `now|${line.textContent}` : line.className
+      const count = seen.get(name) ?? 0
+      seen.set(name, count + 1)
+      line.dataset.key = `${id}|${name}|${count}`
+    }
     if (opened) {
       node.append(groupRows(group, said))
     }

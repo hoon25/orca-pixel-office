@@ -1,5 +1,6 @@
 // What is being read stays where it is when a read changes the lines above it in the same card, in
-// one column (the columns scroll together) and in two (each on its own).
+// one column (the columns scroll together) and in two (each on its own): an item's line, a 'now'
+// line, the strip of faces.
 import { assert, test } from 'orca/testing'
 import { find } from './clicks.mjs'
 import { openPanel } from './harness.mjs'
@@ -45,7 +46,7 @@ function layOut(root, two) {
 test('the line being read stays put', async () => {
   const children = Array.from({ length: 30 }, (_, i) => row(i + 2, 'planned', { above: 1, ago: i + 10 }))
   const singles = Array.from({ length: 30 }, (_, i) => row(i + 200, 'planned', { ago: i + 10 }))
-  const panel = await openPanel(relayOffice({ Atlas: [row(1, 'planned', { ago: 500 }), ...children, ...singles] }), NOW, { view: 'item' })
+  const panel = await openPanel(relayOffice({ Atlas: [row(1, 'planned', { ago: 500 }), ...children, ...singles], Juno: [], Pico: [row(500, 'in_progress', { above: 1 })] }), NOW, { view: 'item' })
   const { byitem } = panel.byId
   let two = false
   layOut(byitem, () => two)
@@ -61,7 +62,8 @@ test('the line being read stays put', async () => {
     window.innerWidth = wide ? 720 : 360
     await panel.advance(15_000)
     const [box] = find(byitem, wide ? 'main' : 'cols')
-    box.scrollTop = 10 * LINE + 6
+    // Past the lines the first time round added, so none of those changed below is the one being read.
+    box.scrollTop = (wide ? 14 : 10) * LINE + 6
     const before = at('Item 15')
     assert.ok(before > 0 && before < 15 * LINE)
     // One more above it; one under it moves up; two above it go.
@@ -78,6 +80,38 @@ test('the line being read stays put', async () => {
     assert.equal(head(), -6)
     await change((items) => void items.push(row(extra + 10, 'in_progress', { above: 1 })))
     assert.equal(head(), -6)
+
+    // A 'now' line, a more urgent one coming over it; then that and the strip, the words on an item above coming.
+    const pico = () => find(byitem, 'now', '지금 Pico')[0]
+    const strip = () => find(byitem, 'strip')[0]
+    const second = () => find(byitem, 'now', '지금 Atlas')[1]
+    const top = (line) => line().getBoundingClientRect().top
+    const read = (line) => {
+      box.scrollTop += top(line) + 6
+      assert.equal(top(line), -6)
+    }
+    const asks = async (rows) => {
+      panel.update((state) => void (state.items.Juno = rows))
+      await panel.advance(15_000)
+    }
+    read(pico)
+    await asks([row(600, 'needs_you', { above: 1, question: { gist: 'Ship it?' } })])
+    assert.equal(find(byitem, 'now')[0].textContent, 'Juno의 질문Ship it?')
+    assert.equal(top(pico), -6)
+    await asks([])
+    assert.equal(top(pico), -6)
+    // Two lines may say the same: each still has a name of its own.
+    for (const line of [pico, strip, second]) {
+      read(line)
+      await change((items) => void (items[0].description = '상위 항목: item:900'))
+      assert.equal(find(byitem, 'lost').length, 1)
+      assert.equal(top(line), -6)
+      await change((items) => void (items[0].description = ''))
+      assert.equal(find(byitem, 'lost').length, 0)
+      assert.equal(top(line), -6)
+    }
+    const keys = byitem.querySelectorAll('[data-key]').map((line) => line.dataset.key)
+    assert.equal(new Set(keys).size, keys.length)
     box.scrollTop = 0
   }
 
