@@ -76,7 +76,31 @@ Then mail still out, every open item (full title, snooze, wait reason, handed ov
 
 Each bot's open work, one line each, with a status chip and the title (cut to one line; hover for all of it). Each item sits in a box with what belongs to it: ⏳ what it waits on, and its workers indented with ↳, marked working or awaiting approval; a 💬 after its title while the chat it was made in works. Then mail still out, working chats no open item belongs to, waiting, planned and snoozed items in their boxes, and Runs with their pending gates. A bot with nothing open says so. In the last 7 days, each closed item and its detail line sit in a box too.
 
-The panel itself never scrolls. The room stays in view under the summary line and only the list scrolls; its scrollbar's place is kept free whether or not it shows. When a read redraws the list, the line you were reading stays where it was. Lines that come and go (a chat starting to work, a fold opening) change only the list, never the room.
+The panel itself never scrolls. The room stays in view under the summary and the switch and only the list scrolls; its scrollbar's place is kept free whether or not it shows. When a read redraws the list, the line you were reading stays where it was. Lines that come and go (a chat starting to work, a fold opening) change only the list, never the room.
+
+## By item
+
+The line under the summary switches between By bot, the room and its list as described above, and By item, which groups the open items of all bots by the work they belong to. The choice is kept under the `view` key; no value, another value or a failed read opens By bot. Hidden bots' items are in it too: hiding is for the room.
+
+**What is grouped** (`src/group.ts`):
+
+- An item names the one it was made for on the first line of its description, `상위 항목: item:<number>`, whatever follows the number and whoever made the item. Items that lead to the same top item make one group, headed by the top item's title, closed ones included. When items name each other in a circle, the lowest number is the top.
+- A group shows while anything in it is open. An item with none above and none below is not a group: under "Not linked" when its first line says `상위 항목: 없음 — 결과는 …` (another bot handed it over, but not for which item), under "On their own" otherwise. One of those that needs you is lifted to "Needs you" at the top.
+- Groups, and the items in them, go by urgency, then the latest change first: needs you (a question not snoozed, or a worker stopped at a prompt), in progress, waiting (snoozed questions too), planned, over.
+
+**What a card shows:**
+
+- The strip of faces: who had the work, left to right, and where it forked, top to bottom. Items of the same bot in a row are one face; a bot it comes back to is a new one. A green ring and a moving face mean working, a red ring means it needs you, and the row then goes on to "You". A bot with all its items there over smiles with a ✓. A dashed arrow leads to work not started. A hidden bot is a grey tile with its name.
+- Under it, who has it now: the question or the worker waiting for approval, "Now <bot>" with its workers, what it waits on, or who starts next.
+- The items left, each with its status, bot, wait and pull requests, then those over (folded when more than two).
+- With four groups or fewer all start open; with more, only those that need you. What you fold or open stays while the panel is open.
+
+**What it reads besides the 15-second read** (`src/item-reads.ts`), only while it shows and the panel is visible:
+
+- Every bot's items closed in the last seven days, with the same command as the 7-day fold: when the view opens and every two minutes, and one bot's again when one of its open items is gone. They are not put in the 7-day folds.
+- An item above that is in neither is asked for by number (`orca bot item show item:<number>`), and the one above that in turn. A closed one is remembered while the panel is open; an open or failed one is asked for again after the next two-minute read. When it cannot be found, the card says "The item above closed long ago".
+- While a bot's items cannot be read, a line on top names it, its items are left out, nothing is asked for by number, and a card whose top is missing says the item above could not be read.
+- Nothing of this is stored, except each open item's number above, whether it says it has none, and when it last changed, which are part of `lastRead`.
 
 ## Recent history (7 days)
 
@@ -107,6 +131,8 @@ What a click opens, by where you click. An *item* link is `orca://bot/<bot id>?b
 | Mail | The receiving bot's home (agent mail carries no item) |
 | A Run line or a pending gate | The bot's home |
 | A closed item in the last 7 days, its report or cancel note, its box | That item; its PR link opens the PR |
+| By item: a card's title, a face, an item's line or its ⏳ line, the line of who has it now | That item: the top one for the title, the most urgent one there for a face |
+| By item: "You", an item or line with a worker awaiting approval | The question's item, or that worker's terminal |
 
 - Under the pointer, a line or chip that opens something of its own is underlined. The tooltip ends with what a click on the bot opens.
 - The panel cannot open an `orca://` link (`shell.openExternal` takes http, https and mailto only), so it asks the worker (`office.go`). The worker builds the link from the bot id, which must be a UUID, and the item number, which must be a positive whole number, refuses anything else before running anything, and hands it to the OS's opener without a shell: `/usr/bin/open` on macOS and `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler` on Windows (`C:\Windows` without `SystemRoot`), by full path so a program of the same name earlier on PATH is not run, and `xdg-open` from PATH on Linux, whose place differs between distributions. `office.chat` checks the chat id the same way.
@@ -159,7 +185,7 @@ Themes change the walls, floor, props and desk colours, and the colours of name 
 - Working chats: a chat is working when the `orca agent list` row with its id as `orcaSessionId` is `working`. A stopped worker: `worker-show` gives the dispatch's agent (`structured:<orcaSessionId>`); if that agent is `blocked` or `waiting`, it awaits approval. When Orca does not name the agent, a worker is matched by title only if exactly one agent has it.
 - Closed items for the tooltip are read only for done or idle bots, usually from the first page of 20.
 - Profile pictures: the worker finds each bot's folder through its `bot.json`, cuts the picture to its centre square and shrinks it to 128 px with Node's zlib only (other PNG kinds are sent as they are). The panel stores each picture with the file's modification time and asks again only when it changes.
-- The canvas scales by whole numbers, picked from the panel's width and height and the number of bots only (`roomLayout` in `src/scene.ts`); nothing drawn is measured back, so a scrollbar appearing cannot change the scale. The width allows 2 under 288 px, 3 under 960 px, 4 above. Of the height under the summary line, the list keeps 20% (at least 120 px, at most 240 px), and the room takes the largest of those scales at which it fits whole in the rest, 2 at least. From 680 px wide the room stands on the left in 55% of the panel (288–560 px, so never 4) and the list on the right, both full height. When the room is taller than its box even at 2, the room moves inside its box with no scrollbar, and its edges show "▾ 2 below" (with how many of those need you); a click moves one row.
+- The canvas scales by whole numbers, picked from the panel's width and height and the number of bots only (`roomLayout` in `src/scene.ts`); nothing drawn is measured back, so a scrollbar appearing cannot change the scale. The width allows 2 under 288 px, 3 under 960 px, 4 above. Of the height under the summary and the switch, the list keeps 20% (at least 120 px, at most 240 px), and the room takes the largest of those scales at which it fits whole in the rest, 2 at least. From 680 px wide the room stands on the left in 55% of the panel (288–560 px, so never 4) and the list on the right, both full height. When the room is taller than its box even at 2, the room moves inside its box with no scrollbar, and its edges show "▾ 2 below" (with how many of those need you); a click moves one row.
 - The room is its width divided by the scale, never under 96 px; extra width goes to the card side. Text is 12 px (name tags 13 px) at any scale.
 
 ## Files
@@ -167,6 +193,9 @@ Themes change the walls, floor, props and desk colours, and the colours of name 
 ```
 panel.html        the panel page: canvases, tooltip, styles
 src/panel.ts      asks the worker for the bots; draws the summary, name tags, cards, list, history, tooltip and gear menu
+src/by-item.ts    draws the By item view: cards, strips of faces, folds
+src/group.ts      groups items by the one they were made for, and lays out the strip
+src/item-reads.ts reads the closed items and the items above for that view
 src/scene.ts      the room's grid: rows, desks, name tags, workers, scale
 src/surface.ts    draws the room and the bots on that grid, in every theme
 src/background.ts the background image and screen mode: reading the settings, shrinking and keeping the image

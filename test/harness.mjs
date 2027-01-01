@@ -134,7 +134,7 @@ class FakeElement {
  * Orca's UI language as the panel's frame gets it: Korean unless a test asks for another. With
  * `cli` false the worker finds no `orca` CLI at all: PATH holds an empty folder.
  */
-export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true, locale = 'ko-KR', cli = true } = {}) {
+export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true, locale = 'ko-KR', cli = true, unreadable = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pixel-office-'))
   const file = join(dir, 'state.json')
   writeFileSync(file, JSON.stringify(state))
@@ -158,7 +158,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     }
   }
 
-  const ids = ['office', 'roomwrap', 'up', 'down', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty', 'bgdialog', 'bgfile']
+  const ids = ['office', 'roomwrap', 'up', 'down', 'labels', 'tip', 'note', 'counts', 'tasks', 'updated', 'portraits', 'menu', 'empty', 'bgdialog', 'bgfile', 'tabs', 'byitem']
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement('div')]))
   byId.menu.hidden = true
   byId.gear = new FakeElement('button')
@@ -182,6 +182,7 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     getElementById: (id) => byId[id],
     querySelector: () => null,
     createElement: (tag) => new FakeElement(tag),
+    createElementNS: (_, tag) => new FakeElement(tag),
     activeElement: null,
     // Orca keeps its look as a `light` or `dark` class on <html>; `setOrcaLook` changes it.
     documentElement: { style: styleOf(rootStyle), dataset: {}, classList: { contains: (name) => name === look } },
@@ -252,7 +253,12 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       onDidChange: (handler) => settingListeners.push(handler)
     },
     storage: {
-      get: async (key) => storage.values[key] ?? null,
+      async get(key) {
+        if (storage.unreadable.includes(key)) {
+          throw new Error('storage is broken')
+        }
+        return storage.values[key] ?? null
+      },
       async set(key, value) {
         storage.writes.push(['set', key, value])
         if (storage.refuse) {
@@ -272,8 +278,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
     }
   }
   const storageListeners = []
-  /** The plugin's storage and each write to it; `refuse` makes writes fail with that message. */
-  const storage = { values: { ...stored }, writes: [], refuse: null }
+  /** The plugin's storage and each write to it; `refuse` makes writes fail with that message, and reading a key in `unreadable` fails. */
+  const storage = { values: { ...stored }, writes: [], refuse: null, unreadable }
   /** What the host stores; `refuse` makes `settings.set` fail with that message. */
   const settings = { values: {}, sets: [], refuse: null }
   const settingListeners = []
@@ -404,6 +410,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
       return seen
     },
     requests,
+    /** Asks the worker directly, as the panel does. */
+    request: (name, input) => host.request(name, input),
     browsed,
     settle,
     /** The `orca` commands run so far. */

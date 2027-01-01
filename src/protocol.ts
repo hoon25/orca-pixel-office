@@ -46,6 +46,15 @@ export type Item = {
   fromId: string | null
   /** The number of that bot's item this one was made for, from the first line of its description (`상위 항목: item:<number>`); null when it has none. */
   parent: number | null
+  /**
+   * The number of the item this one was made for, whoever made it, from the same line read less
+   * strictly: anything but a digit may follow the number. Null when the line names none.
+   */
+  above: number | null
+  /** That line says whom the result goes back to, but that it was made for no item (`상위 항목: 없음 — 결과는 …`). */
+  traced: boolean
+  /** When it last changed (ms): `updatedAt`, or `lastActivityAt` without one; null when Orca gives neither. */
+  movedAt: number | null
   /** The chat the item was made in is working now: the item shows a 💬 mark, and that chat no line of its own. */
   chatWorking: boolean
   /** The chat the item was made in is closed (`orca bot chats` no longer lists it): opening the item opens it alone. */
@@ -99,6 +108,8 @@ export type HistoryItem = {
   number: number | null
   title: string
   status: 'done' | 'canceled'
+  /** The number of the item it was made for, as `Item.above`. */
+  above: number | null
   /** When it was closed (ms). */
   closedAt: number
   /** The first line of the note it was closed with, cut short; empty when it has none. */
@@ -154,6 +165,9 @@ export const BAD_TARGET = 'bad-target'
 /** The error `office.terminal` fails with when no Orca terminal runs the worker's agent (one that runs in a chat has none). */
 export const NO_TERMINAL = 'no-terminal'
 
+/** The error `office.item` fails with when Orca knows no such item, or no bot has it. */
+export const NOT_FOUND = 'not_found'
+
 declare module 'orca' {
   interface PluginRequests {
     /**
@@ -191,7 +205,14 @@ declare module 'orca' {
     'office.chat': { input: { botId: string; chatId: string }; output: { opened: true } }
     /** Shows the terminal a worker's agent runs in, by its Orca session id; `NO_TERMINAL` when there is none. */
     'office.terminal': { input: { session: string }; output: { opened: true } }
-    /** What one bot, by name, closed in the last seven days, closed last first. Read only when its '지난 일' opens. */
+    /** What one bot, by name, closed in the last seven days, closed last first. Read only when its '지난 일' opens, and while the 'By item' view shows. */
     'office.history': { input: { bot: string }; output: { items: HistoryItem[] } }
+    /**
+     * One item by its number, open or closed, with the bot that has it (`orca bot item show`): the
+     * 'By item' view asks for an item above the ones it read. An open one comes without its workers,
+     * which are not looked up. Anything but a positive whole number fails with `BAD_TARGET` before
+     * running anything; `NOT_FOUND` when there is no such item or no bot has it.
+     */
+    'office.item': { input: { number: number }; output: { botId: string; bot: string; item: Item | HistoryItem } }
   }
 }
