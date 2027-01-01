@@ -41,9 +41,9 @@ export function scaleFor(panelWidth: number): number {
   return panelWidth < 288 ? 2 : panelWidth < 960 ? 3 : 4
 }
 
-/** How tall the summary line over the room is (screen pixels): always one line. */
-export const HEADER = 28
-/** What the work list under the room keeps of the height under the summary line, at least and at most. */
+/** How tall what stands over the room is (screen pixels): the summary line, always one, and the line that switches the view, 28 each. */
+export const HEADER = 56
+/** What the work list under the room keeps of the height under those two lines, at least and at most. */
 const LIST_SHARE = 0.2
 const LIST_MIN = 120
 const LIST_MAX = 240

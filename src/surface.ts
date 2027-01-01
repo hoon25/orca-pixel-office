@@ -451,6 +451,43 @@ function face(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, s
   rect(ctx, p.M, x + 5, y + 8, 2, state === 'needs' ? 2 : 1)
 }
 
+/** A face on the 'By item' view's strip, and the owner's turn there: this many pixels square. */
+export const TILE = 18
+/** The owner's red, the same in every theme: the plate on the strip and the mark's hole. */
+export const TURN = '#b3261e'
+
+/**
+ * A bot's face for the strip, on its seat's color: at its laptop while it `works`, smiling when its
+ * part is `over`. With `seat` -1 (a hidden or deleted bot) only an empty plate.
+ */
+export function drawFace(ctx: CanvasRenderingContext2D, t: SurfaceTheme, seat: number, state: 'needs' | 'works' | 'over' | 'next' | 'waits', tick: number): void {
+  ctx.clearRect(0, 0, TILE, TILE)
+  if (seat === -1) {
+    round(ctx, t.seatLine, 0, 0, TILE, TILE, 3)
+    return
+  }
+  const k = seat % t.id.length
+  const p: Palette = { ...t.ink, ...t.people[k] }
+  round(ctx, t.id[k], 0, 0, TILE, TILE, 3)
+  rect(ctx, t.idDeep[k], 1, TILE - 1, TILE - 2, 1)
+  drawSprite(ctx, BODY.slice(0, 5), 1, 13, p)
+  drawSprite(ctx, HEADS[k], 3, 3, p)
+  if (k === 2) {
+    drawSprite(ctx, BUN, 6, 1, p)
+  }
+  face(ctx, p, 3, 3, state === 'over' ? 'done' : state === 'needs' ? 'needs' : 'working', state === 'works' ? tick : 0)
+  if (state === 'works') {
+    drawSprite(ctx, LAPTOP.slice(0, 5), 4, 13, { ...p, l: tick % 4 >= 2 ? t.lightOff : p.l })
+    rect(ctx, p.S, 1, 15 - (tick % 2), 2, 2)
+    rect(ctx, p.S, 15, 14 + (tick % 2), 2, 2)
+  }
+}
+
+/** The mark of the owner's turn, white on `TURN` (the plate under it is CSS). */
+export function drawTurn(ctx: CanvasRenderingContext2D): void {
+  drawSprite(ctx, BUBBLE_ALERT, 4, 4, { R: '#ffffff', X: TURN })
+}
+
 function drawBot(
   ctx: CanvasRenderingContext2D,
   bot: Bot,

@@ -86,6 +86,9 @@ async function botWorkspace(orca, botId) {
 /** What a request to open something fails with when its bot id or item number is not one: `BAD_TARGET` in src/protocol.ts. */
 const BAD_TARGET = 'bad-target'
 
+/** What `office.item` fails with when no bot has an item of that number, and Orca's code for an unknown one: `NOT_FOUND` in src/protocol.ts. */
+const NOT_FOUND = 'not_found'
+
 /** What `office.terminal` fails with when no Orca terminal runs the worker's agent: `NO_TERMINAL` in src/protocol.ts. */
 const NO_TERMINAL = 'no-terminal'
 
@@ -229,13 +232,13 @@ async function orcaJson(...args) {
       throw new Error(`orca ${args.join(' ')}: no answer in ${CLI_TIMEOUT_MS / 1000} s`)
     }
     // A failed command still prints its JSON, whose message says why (`No bot named …`).
-    let message
+    let message, code
     try {
-      message = JSON.parse(error.stdout).error.message
+      ;({ message, code } = JSON.parse(error.stdout).error)
     } catch {
       throw error
     }
-    throw new Error(message)
+    throw Object.assign(new Error(message), { code })
   }
 }
 
@@ -342,6 +345,30 @@ function parentOf(description) {
   return Number.isSafeInteger(number) && number > 0 ? number : null
 }
 
+/** @param {unknown} description */
+function firstLine(description) {
+  return typeof description === 'string' ? description.split('\n')[0].trim() : ''
+}
+
+/**
+ * The number of the item any item was made for, whoever made it: `상위 항목: item:<number>` at the
+ * start of its description, whatever but a digit follows; null otherwise. `parentOf` stays
+ * stricter: what the '○○에게서 N건' chip opens depends on it.
+ * @param {unknown} description
+ */
+export function aboveOf(description) {
+  return itemNumber(Number(/^상위 항목: item:(\d+)(?!\d)/.exec(firstLine(description))?.[1]))
+}
+
+/**
+ * Whether the description says whom the result goes back to, but that it was made for no item:
+ * `상위 항목: 없음 — 결과는 …`.
+ * @param {unknown} description
+ */
+export function tracedOf(description) {
+  return /^상위 항목: 없음\s*[—–-]+\s*결과는\s/.test(firstLine(description))
+}
+
 /** @param {unknown} number */
 function itemNumber(number) {
   return Number.isSafeInteger(number) && Number(number) > 0 ? Number(number) : null
@@ -381,6 +408,9 @@ function itemOf(item, botId, workers, chats, now) {
     from: handed ? item.madeBy.name : null,
     fromId: handed && typeof item.madeBy.botId === 'string' ? item.madeBy.botId : null,
     parent: handed ? parentOf(item.description) : null,
+    above: aboveOf(item.description),
+    traced: tracedOf(item.description),
+    movedAt: item.updatedAt ?? item.lastActivityAt ?? null,
     chatWorking: chat !== null && chats.working.has(chat),
     chatClosed: chat !== null && !chats.open.has(chat),
     workers: workingLinks(item).map((link) => {
@@ -522,10 +552,40 @@ function historyOf(item) {
     number: itemNumber(item.number),
     title: item.title,
     status: item.status,
+    above: aboveOf(item.description),
     closedAt: item.closedAt,
     note: gist(item.closeNote, CHAT_TEXT_MAX),
     report: reported ? gist(reported.report.subject, CHAT_TEXT_MAX) : null,
     prs: [...prs.values()]
+  }
+}
+
+/**
+ * One item by its number, with the bot that has it. Fails with `BAD_TARGET` before running
+ * anything when the number is not one, and with `NOT_FOUND` when no bot has such an item. An open
+ * one comes without its workers and its chat's state, which only a whole read knows.
+ * @param {unknown} number
+ * @returns {Promise<{ botId: string, bot: string, item: import('../src/protocol').Item | import('../src/protocol').HistoryItem }>}
+ */
+async function itemByNumber(number) {
+  if (itemNumber(number) === null) {
+    throw new Error(BAD_TARGET)
+  }
+  const { item } = await orcaJson('bot', 'item', 'show', `item:${number}`).catch((error) => {
+    throw error.code === NOT_FOUND ? new Error(NOT_FOUND) : error
+  })
+  const owner = item.assignee
+  if (owner?.kind !== 'bot') {
+    throw new Error(NOT_FOUND)
+  }
+  const closed = item.status === 'done' || item.status === 'canceled'
+  const none = { open: new Set(), working: new Set() }
+  return {
+    botId: owner.botId,
+    bot: owner.name,
+    item: closed
+      ? historyOf(item)
+      : { ...itemOf(item, owner.botId, new Map(), none, Date.now()), workers: [], chatWorking: false, chatClosed: false }
   }
 }
 
@@ -877,6 +937,7 @@ export default function activate(orca) {
     return { dataUrl: `data:image/png;base64,${image.toString('base64')}` }
   })
   orca.panels.handle('office.history', async ({ bot }) => ({ items: await history(bot) }))
+  orca.panels.handle('office.item', async (input) => itemByNumber(input?.number))
   orca.panels.handle('office.go', async (input) => openLink(input?.botId, input?.item))
   orca.panels.handle('office.chat', async (input) => openChat(input?.botId, input?.chatId))
   orca.panels.handle('office.terminal', async (input) => openTerminal(input?.session))

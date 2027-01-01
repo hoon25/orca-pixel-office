@@ -17,6 +17,7 @@ import {
   roomWidth,
   ROW,
   shownWorkers,
+  TWO_COLUMNS,
   WORK_X,
   WORKER_ALERT_RISE,
   workerCount,
@@ -46,6 +47,9 @@ import {
   type Stored,
   wash
 } from './background'
+import { itemView } from './by-item'
+import type { Work } from './group'
+import { itemReads } from './item-reads'
 import { LAST_READ_KEY, LAST_READ_VERSION, lastReadToStore } from './last-read'
 import { T } from './strings'
 import { drawSurfaceBack, drawSurfaceFront, SURFACE_PORTRAIT_Y } from './surface'
@@ -110,6 +114,9 @@ gear.title = T.gear
 gear.setAttribute('aria-label', T.settingsLabel)
 menu.setAttribute('aria-label', T.settingsLabel)
 const empty = document.getElementById('empty') as HTMLElement
+/** The line that switches the view, and the 'By item' view's box. */
+const tabs = document.getElementById('tabs') as HTMLElement
+const byItem = document.getElementById('byitem') as HTMLElement
 
 let bots: Bot[] = []
 /** When the bots were last read, and whether the latest try failed. */
@@ -534,7 +541,7 @@ function drawTasks(): void {
 
 /** Draws the list again without moving what is being read: see `keepView`. */
 function renderTasks(): void {
-  keepView(() => {
+  keepView(tasks, () => {
     drawTasks()
     for (const [index, group] of [...tasks.children].entries()) {
       keyLines(group as HTMLElement, bots[index].id)
@@ -561,15 +568,16 @@ function keyLines(group: HTMLElement, botId: string): void {
 }
 
 /**
- * Redraws the list without moving what the person reads: the first line in view keeps its
- * distance from the list's top. The browser's own scroll anchoring cannot do this, since every
- * line is replaced. Only the list scrolls, so this changes nothing outside it.
+ * Redraws what is in a box that scrolls (the list, a column of the 'By item' view) without moving
+ * what the person reads: the first line in view keeps its distance from the box's top. The
+ * browser's own scroll anchoring cannot do this, since every line is replaced. Only the box
+ * scrolls, so this changes nothing outside it.
  */
-function keepView(render: () => void): void {
+function keepView(box: HTMLElement, render: () => void): void {
   let anchor: { key: string; offset: number } | null = null
-  if (tasks.scrollTop > 0) {
-    const top = tasks.getBoundingClientRect().top
-    for (const line of tasks.querySelectorAll<HTMLElement>('[data-key]')) {
+  if (box.scrollTop > 0) {
+    const top = box.getBoundingClientRect().top
+    for (const line of box.querySelectorAll<HTMLElement>('[data-key]')) {
       const at = line.getBoundingClientRect()
       if (at.bottom > top) {
         anchor = { key: line.dataset.key ?? '', offset: at.top - top }
@@ -579,9 +587,9 @@ function keepView(render: () => void): void {
   }
   render()
   const key = anchor?.key
-  const line = anchor && [...tasks.querySelectorAll<HTMLElement>('[data-key]')].find((one) => one.dataset.key === key)
+  const line = anchor && [...box.querySelectorAll<HTMLElement>('[data-key]')].find((one) => one.dataset.key === key)
   if (anchor && line) {
-    tasks.scrollTop += line.getBoundingClientRect().top - tasks.getBoundingClientRect().top - anchor.offset
+    box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offset
   }
 }
 
@@ -825,6 +833,12 @@ function renderClock(): void {
  * back: a scrollbar coming or going in the list, or a longer list, cannot change the room's scale.
  */
 function layout(): void {
+  // The room and the list are hidden then, so nothing there can be measured; switching back comes here again.
+  if (view === 'item') {
+    renderSummary()
+    drawItems()
+    return
+  }
   const placed = roomLayout(window.innerWidth, window.innerHeight, bots.length)
   panelWidth = placed.panelWidth
   scale = placed.scale
@@ -1065,13 +1079,13 @@ async function refresh(): Promise<void> {
       // Until the first whole read lands, every bot's status shows first and its workers, Runs and
       // mail follow; a bot that started needing its owner meanwhile blinks only from the next read.
       const first = (await orca.plugin.request('office.bots', { first: true }, readOptions)).bots
-      await seatsRead
+      await placesRead
       showRead(first)
       created = (await orca.plugin.request('office.rest', undefined, readOptions)).bots
     } else {
       created = (await orca.plugin.request('office.bots', undefined, readOptions)).bots
     }
-    await seatsRead
+    await placesRead
     placeBots()
     readAt = Date.now()
     failed = false
@@ -1116,6 +1130,9 @@ function showRead(read?: Bot[]): void {
     readAt = Date.now()
     failed = false
     stored = false
+  }
+  if (readAt !== null && !stored) {
+    reads.landed(created)
   }
   layout()
   // An open tooltip shows what was just read, not what was there when the pointer last moved.
@@ -1173,7 +1190,7 @@ function isBot(bot: any): bot is Bot {
  */
 async function showStored(): Promise<void> {
   const last = (await orca.storage.get(LAST_READ_KEY).catch(() => null)) as { version: number; bots: Bot[]; readAt: number } | null
-  await seatsRead
+  await placesRead
   if (
     last?.version !== LAST_READ_VERSION ||
     !Array.isArray(last.bots) ||
@@ -1187,6 +1204,7 @@ async function showStored(): Promise<void> {
   placeBots()
   readAt = last.readAt
   stored = true
+  reads.preview(created)
   showRead()
 }
 
@@ -1355,9 +1373,11 @@ function hideTip(): void {
  * opens the item alone and says nothing, so the note under the room does.
  */
 type Target = { botId: string; item: number | null; closedChat?: boolean }
+/** Whose item opens, and whose folder workspace when it will not: a bot, by id. */
+type Owner = Pick<Bot, 'id'>
 
 /** An open item of `bot`; its bot's home when Orca gave it no number. */
-function itemTarget(bot: Bot, item: Item): Target {
+function itemTarget(bot: Owner, item: Item): Target {
   return typeof item.number === 'number' ? { botId: bot.id, item: item.number, closedChat: item.chatClosed === true } : { botId: bot.id, item: null }
 }
 
@@ -1406,7 +1426,7 @@ function clickable(node: HTMLElement, open: () => void): HTMLElement {
 }
 
 /** Opens a bot's home or one of its items; when that fails, says why and opens `bot`'s folder workspace instead. */
-async function openItem(bot: Bot, target: Target, said = ''): Promise<void> {
+async function openItem(bot: Owner, target: Target, said = ''): Promise<void> {
   try {
     await orca.plugin.request('office.go', target.item === null ? { botId: target.botId } : { botId: target.botId, item: target.item })
   } catch (error) {
@@ -1432,7 +1452,7 @@ async function openChat(bot: Bot, chatId: string): Promise<void> {
  * has none), it opens the worker's item and says so; when the terminal will not show, the bot's
  * folder workspace.
  */
-async function openWorker(bot: Bot, worker: Item['workers'][number], item: Item): Promise<void> {
+async function openWorker(bot: Owner, worker: Item['workers'][number], item: Item): Promise<void> {
   try {
     if (!worker.session) {
       throw new Error(NO_TERMINAL)
@@ -1448,7 +1468,7 @@ async function openWorker(bot: Bot, worker: Item['workers'][number], item: Item)
 }
 
 /** Opens a bot's folder workspace (~/.orca/bots/<folder>) after `said`; says so when that fails too. */
-async function openWorkspace(bot: Bot, said: string): Promise<void> {
+async function openWorkspace(bot: Owner, said: string): Promise<void> {
   note.textContent = said
   try {
     await orca.plugin.request('office.open', { botId: bot.id })
@@ -1503,6 +1523,102 @@ roomwrap.addEventListener('scroll', () => {
 up.addEventListener('click', () => roomwrap.scrollBy({ top: -ROW * scale, behavior: 'smooth' }))
 down.addEventListener('click', () => roomwrap.scrollBy({ top: ROW * scale, behavior: 'smooth' }))
 
+/** Which view shows: the room and the list, or the items in groups. */
+let view: 'bot' | 'item' = 'bot'
+/** The plugin storage key of the view last picked. */
+const VIEW = 'view'
+const views = element('div', 'views')
+views.setAttribute('role', 'tablist')
+views.setAttribute('aria-label', T.views)
+const viewButtons = ([['bot', T.byBot], ['item', T.byItem]] as const).map(([value, label]) => {
+  const tab = element('button', 'view', label) as HTMLButtonElement
+  tab.type = 'button'
+  tab.setAttribute('role', 'tab')
+  tab.addEventListener('click', () => pickView(value))
+  views.append(tab)
+  return { value, tab }
+})
+const foldAll = element('button', 'fold-all') as HTMLButtonElement
+foldAll.type = 'button'
+foldAll.hidden = true
+
+const reads = itemReads({
+  history: async (bot) => (await orca.plugin.request('office.history', { bot: bot.name })).items,
+  item: (number) => orca.plugin.request('office.item', { number }),
+  showing: () => view === 'item' && !document.hidden,
+  changed: () => {
+    if (view === 'item') {
+      drawItems()
+    }
+  }
+})
+const items = itemView(byItem, foldAll, {
+  element,
+  clickable,
+  taskLine,
+  noteLine,
+  prLine,
+  keepView,
+  // A closed item's chat is likely closed too: it opens without saying so, as in '지난 일'.
+  open: (work) => void openItem({ id: work.botId }, work.item ? itemTarget({ id: work.botId }, work.item) : { botId: work.botId, item: work.number }),
+  openStuck: (work) => {
+    const worker = work.workers.find((one) => one.waiting)
+    if (worker && work.item) {
+      void openWorker({ id: work.botId }, worker, work.item)
+    }
+  }
+})
+
+function drawItems(): void {
+  items.draw({
+    works: reads.works(),
+    unread: reads.unread().map((bot) => bot.name),
+    why: reads.why,
+    quiet: stored || readAt === null || created.length === 0,
+    theme,
+    seats: bots.map((bot) => bot.id),
+    two: window.innerWidth >= TWO_COLUMNS
+  })
+}
+
+/** Shows which view is on, on the switch and, for panel.html's CSS, on `<html>`. */
+function showPicked(): void {
+  document.documentElement.dataset.view = view
+  for (const { value, tab } of viewButtons) {
+    tab.setAttribute('aria-selected', String(value === view))
+  }
+  // Put in once: a button taken out and put back loses the keyboard.
+  if (tabs.childElementCount === 0) {
+    tabs.append(views, foldAll)
+  }
+  if (view === 'bot') {
+    foldAll.hidden = true
+  }
+}
+
+/** The view last picked; the room when there is none, or it cannot be read. */
+async function loadView(): Promise<void> {
+  if ((await orca.storage.get(VIEW).catch(() => null)) === 'item') {
+    view = 'item'
+  }
+  showPicked()
+}
+
+/** Shows the other view and remembers it; one that could not be saved still shows. */
+function pickView(next: typeof view): void {
+  if (next === view) {
+    return
+  }
+  view = next
+  orca.storage.set(VIEW, view).catch(() => {})
+  hideTip()
+  showPicked()
+  layout()
+  if (view === 'item') {
+    reads.start()
+  }
+}
+
 /** The panel's timers while it is shown; none while it is hidden. */
 let timers: ReturnType<typeof setInterval>[] = []
 /** Whether the first read has landed: the quick check and the '지난 일' check wait for it. */
@@ -1512,7 +1628,12 @@ function startTimers(): void {
   timers.push(
     setInterval(() => {
       tick++
-      draw()
+      if (view === 'item') {
+        renderClock()
+        items.step(tick)
+      } else {
+        draw()
+      }
       readEvents()
     }, TICK_MS),
     setInterval(() => void refresh(), REFRESH_MS)
@@ -1522,7 +1643,7 @@ function startTimers(): void {
   }
 }
 function startChecks(): void {
-  timers.push(setInterval(() => void checkNeeds(), NEEDS_CHECK_MS), setInterval(rereadHistories, HISTORY_CHECK_MS))
+  timers.push(setInterval(() => void checkNeeds(), NEEDS_CHECK_MS), setInterval(rereadHistories, HISTORY_CHECK_MS), setInterval(reads.check, HISTORY_CHECK_MS))
 }
 // A hidden panel draws nothing and reads nothing; shown again, it reads at once and goes on.
 document.addEventListener('visibilitychange', () => {
@@ -1531,6 +1652,9 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     startTimers()
     void refresh()
+    if (view === 'item') {
+      reads.start()
+    }
   }
 })
 if (!document.hidden) {
@@ -1610,6 +1734,9 @@ function applyTheme(): void {
   paintBackground()
   placePortraits()
   draw()
+  if (view === 'item') {
+    drawItems()
+  }
   renderBackground()
 }
 // The room follows Orca from light to dark and back, unless the screen mode is set.
@@ -2186,8 +2313,8 @@ async function loadSeats(): Promise<void> {
     // Unread, every bot shows, in the order they were made.
   }
 }
-/** The first read of the bots waits for this, so the room is never drawn in the wrong order. */
-const seatsRead = loadSeats()
+/** The first read of the bots waits for this, so the room is never drawn in the wrong order, nor the other view first. */
+const placesRead = Promise.all([loadSeats(), loadView()])
 
 /** Moves a bot one seat up (-1) or down (1) among all the bots, hidden ones too. */
 function moveSeat(id: string, step: -1 | 1): void {

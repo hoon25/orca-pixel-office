@@ -2,6 +2,11 @@
 
 Only changes people can see are listed. Versions follow [Semantic Versioning](https://semver.org/), and each released version is tagged `v<version>`.
 
+## Unreleased
+
+- **A second view: By item (할 일별).** A switch under the summary line turns the room and the list into cards, one per piece of work across bots. Each card shows the bots it went through as a strip of faces, who has it now and what it waits on, and the items left, the most urgent first. What needs you comes first, and the strip then ends at "You". Cards fold one by one or all at once. Items another bot handed over without saying for which item, and items on their own, follow below, or on the right from 680 px wide. The panel reopens in the view you left it in; By bot (봇별) is the default and works as before, 28 px lower for the switch.
+- While By item shows, the panel also reads every bot's items closed in the last seven days, every two minutes, and looks up older ones by number (`orca bot item show`), to name the work they belong to. No new permission is asked for.
+
 ## 1.5.0 (2026-12-14)
 
 - **Your background in every room.** The background image from Background & screen mode (배경과 화면 모드) now shows in all four themes, not only Office, and every theme takes the screen mode (follow Orca, light or dark). In Evening office, Night office and Workshop the bubbles and Zzz take inks that read on their own floors.

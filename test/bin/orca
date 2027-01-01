@@ -28,6 +28,10 @@ function answer() {
       // A bot named in `unreadable` cannot be read.
       return state.unreadable?.includes(flag('--bot')) ? null : { chats: state.chats[flag('--bot')] ?? [] }
     case 'bot item list': {
+      // `closedUnreadable` names bots whose closed items alone cannot be read.
+      if (flag('--status') === 'done,canceled' && state.closedUnreadable?.includes(flag('--bot'))) {
+        return null
+      }
       const wanted = flag('--status')?.split(',').map((status) => status.replace('-', '_'))
       const open = ['needs_you', 'in_progress', 'waiting', 'planned']
       const items = (state.items[flag('--bot')] ?? []).filter((item) =>
@@ -57,6 +61,23 @@ function answer() {
       if (command.startsWith('plugin open ')) {
         return { opened: true }
       }
+      // `bot item show item:<number>`: any bot's item, closed ones too, and those only in `shown`
+      // (too old, or past the first page, for a list); an unknown number fails as Orca's does,
+      // one in `broken` for another reason.
+      if (command.startsWith('bot item show item:')) {
+        const number = Number(command.slice('bot item show item:'.length))
+        if (state.broken?.includes(number)) {
+          return { error: { code: 'runtime_unavailable', message: 'Orca is not running' } }
+        }
+        for (const bot of state.bots) {
+          const item = (state.items[bot.name] ?? []).find((one) => one.number === number)
+          if (item) {
+            return { item: { ...item, assignee: { kind: 'bot', botId: bot.id, name: bot.name } } }
+          }
+        }
+        const item = state.shown?.find((one) => one.number === number)
+        return item ? { item } : { error: { code: 'not_found', message: `No item ${number}` } }
+      }
       return null
   }
 }
@@ -69,8 +90,8 @@ if (state.hang?.includes(command)) {
 }
 
 function reply(result) {
-  if (result === null) {
-    console.log(JSON.stringify({ ok: false, error: { message: `fake orca: unknown command ${command}` } }))
+  if (result === null || result.error) {
+    console.log(JSON.stringify({ ok: false, error: result?.error ?? { message: `fake orca: unknown command ${command}` } }))
     process.exit(1)
   }
   console.log(JSON.stringify({ ok: true, result }))
