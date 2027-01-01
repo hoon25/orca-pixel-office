@@ -85,12 +85,12 @@ The line under the summary switches between By bot, the room and its list as des
 **What is grouped** (`src/group.ts`):
 
 - An item names the one it was made for on the first line of its description, `상위 항목: item:<number>`, whatever follows the number and whoever made the item. Items that lead to the same top item make one group, headed by the top item's title, closed ones included. When items name each other in a circle, the lowest number is the top.
-- A group shows while anything in it is open. An item with none above and none below is not a group: under "Not linked" when its first line says `상위 항목: 없음 — 결과는 …` (another bot handed it over, but not for which item), under "On their own" otherwise. One of those that needs you is lifted to "Needs you" at the top.
+- A group shows while anything in it is open. An item with none above and none below is not a group: under "Not linked" when another bot made it, or when its first line says `상위 항목: 없음 — 결과는 …` (it was handed over, but not for which item), under "On their own" otherwise. One of those that needs you is lifted to "Needs you" at the top.
 - Groups, and the items in them, go by urgency, then the latest change first: needs you (a question not snoozed, or a worker stopped at a prompt), in progress, waiting (snoozed questions too), planned, over.
 
 **What a card shows:**
 
-- The strip of faces: who had the work, left to right, and where it forked, top to bottom. Items of the same bot in a row are one face; a bot it comes back to is a new one. A green ring and a moving face mean working, a red ring means it needs you, and the row then goes on to "You". A bot with all its items there over smiles with a ✓. A dashed arrow leads to work not started. A hidden bot is a grey tile with its name.
+- The strip of faces: who had the work, left to right, and where it forked, top to bottom. Items of the same bot in a row are one face; a bot it comes back to is a new one. A green ring and a moving face mean working, a red ring means it needs you, and the row then goes on to "You". A bot with all its items there over smiles with a ✓. A dashed line leads to work not started. A hidden bot is a grey tile with its name.
 - Under it, who has it now: the question or the worker waiting for approval, "Now <bot>" with its workers, what it waits on, or who starts next.
 - The items left, each with its status, bot, wait and pull requests, then those over (folded when more than two).
 - With four groups or fewer all start open; with more, only those that need you. What you fold or open stays while the panel is open.
@@ -98,7 +98,8 @@ The line under the summary switches between By bot, the room and its list as des
 **What it reads besides the 15-second read** (`src/item-reads.ts`), only while it shows and the panel is visible:
 
 - Every bot's items closed in the last seven days, with the same command as the 7-day fold: when the view opens and every two minutes, and one bot's again when one of its open items is gone. They are not put in the 7-day folds.
-- An item above that is in neither is asked for by number (`orca bot item show item:<number>`), and the one above that in turn. A closed one is remembered while the panel is open; an open or failed one is asked for again after the next two-minute read. When it cannot be found, the card says "The item above closed long ago".
+- An item above that is in neither is asked for by number (`orca bot item show item:<number>`), and the one above that in turn. A closed one is remembered while the panel is open; an open or failed one is asked for again after the next two-minute read. When there is no such item, or no bot has it, the card says "The item above closed long ago"; when asking failed for another reason (no answer in time, an error), "Couldn't read the item above", with no line on top.
+- Asking has limits: 4 at once, 40 between two two-minute reads, and 20 steps up from what was read. A card they leave out keeps its top item's title and says nothing; the next two-minute read goes on from there, first with the numbers never asked for, then with the open and failed ones asked longest ago. Until one is asked for again, its last answer shows.
 - While a bot's items cannot be read, a line on top names it, its items are left out, nothing is asked for by number, and a card whose top is missing says the item above could not be read.
 - Nothing of this is stored, except each open item's number above, whether it says it has none, and when it last changed, which are part of `lastRead`.
 

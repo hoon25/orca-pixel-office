@@ -113,12 +113,13 @@ export function groupWorks(works: readonly Work[]): { groups: Group[]; unlinked:
   /** The top of the way up; where the way goes round, the lowest number on the round. */
   const topOf = (work: Work): { top: Work; round: boolean } => {
     const way: Work[] = []
+    const passed = new Set<Work>()
     for (let at: Work | undefined = work; at; at = aboveOf(at)) {
-      const seen = way.indexOf(at)
-      if (seen !== -1) {
-        return { top: way.slice(seen).reduce((low, one) => ((one.number ?? 0) < (low.number ?? 0) ? one : low)), round: true }
+      if (passed.has(at)) {
+        return { top: way.slice(way.indexOf(at)).reduce((low, one) => ((one.number ?? 0) < (low.number ?? 0) ? one : low)), round: true }
       }
       way.push(at)
+      passed.add(at)
     }
     return { top: way[way.length - 1], round: false }
   }
@@ -169,19 +170,20 @@ export function legsOf(group: Group): Leg {
     works.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity))
   }
   const legOf = (work: Work): Leg => ({ botId: work.botId, bot: work.bot, works: [], next: [] })
-  const grow = (leg: Leg, work: Work): void => {
-    leg.works.push(work)
-    for (const child of (work.number !== null && under.get(work.number)) || []) {
-      let to = child.botId === leg.botId ? leg : leg.next.find((one) => one.botId === child.botId)
-      if (!to) {
-        to = legOf(child)
-        leg.next.push(to)
-      }
-      grow(to, child)
-    }
-  }
   const first = legOf(group.top)
-  grow(first, group.top)
+  // Down each way before the next one. A list, not a call for each step: a way can be thousands long.
+  const left = [{ work: group.top, from: first }]
+  for (let at = left.pop(); at; at = left.pop()) {
+    const { work, from } = at
+    let leg = work.botId === from.botId ? from : from.next.find((one) => one.botId === work.botId)
+    if (!leg) {
+      leg = legOf(work)
+      from.next.push(leg)
+    }
+    leg.works.push(work)
+    const next = (work.number !== null && under.get(work.number)) || []
+    left.push(...next.map((child) => ({ work: child, from: leg })).reverse())
+  }
   return first
 }
 
@@ -202,24 +204,36 @@ export type Spot = { leg: Leg; state: LegState; column: number; row: number; me:
  * before took. The owner's turn comes right after its stop, on that stop's row.
  */
 export function placeLegs(first: Leg): { spots: Spot[]; columns: number; rows: number } {
+  // Every stop before those it handed on to, so from the end each one's rows are known in time.
+  const legs = [first]
+  for (const leg of legs) {
+    legs.push(...leg.next)
+  }
+  const mine = (leg: Leg): Work | undefined => leg.works.find((work) => rankOf(work) === 0)
+  const rows = new Map<Leg, number>()
+  for (const leg of legs.reverse()) {
+    rows.set(leg, Math.max(1, leg.next.reduce((sum, next) => sum + (rows.get(next) ?? 1), mine(leg) ? 1 : 0)))
+  }
   const spots: Spot[] = []
-  const place = (leg: Leg, column: number, row: number, from: Spot | null): number => {
+  const left: { leg: Leg; column: number; row: number; from: Spot | null }[] = [{ leg: first, column: 0, row: 0, from: null }]
+  for (let at = left.pop(); at; at = left.pop()) {
+    const { leg, column, row, from } = at
     const path = `${from ? `${from.path}/` : ''}${leg.botId}`
     const spot: Spot = { leg, state: legState(leg), column, row, me: null, from, path }
     spots.push(spot)
-    let rows = 0
-    const mine = leg.works.find((work) => rankOf(work) === 0)
-    if (mine) {
-      spots.push({ leg, state: 'needs', column: column + 1, row, me: mine, from: spot, path: `${path}/me` })
-      rows = 1
+    const me = mine(leg)
+    if (me) {
+      spots.push({ leg, state: 'needs', column: column + 1, row, me, from: spot, path: `${path}/me` })
     }
-    for (const next of leg.next) {
-      rows += place(next, column + 1, row + rows, spot)
-    }
-    return Math.max(1, rows)
+    let under = row + (me ? 1 : 0)
+    const next = leg.next.map((one) => {
+      const place = { leg: one, column: column + 1, row: under, from: spot }
+      under += rows.get(one) ?? 1
+      return place
+    })
+    left.push(...next.reverse())
   }
-  const rows = place(first, 0, 0, null)
-  return { spots, columns: Math.max(...spots.map((spot) => spot.column)) + 1, rows }
+  return { spots, columns: Math.max(...spots.map((spot) => spot.column)) + 1, rows: rows.get(first) ?? 1 }
 }
 
 /** How far apart the stops stand on a strip `width` wide inside (screen pixels), and how wide each one's button is. */

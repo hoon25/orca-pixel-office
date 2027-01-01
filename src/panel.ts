@@ -1587,7 +1587,13 @@ function showPicked(): void {
   for (const { value, tab } of viewButtons) {
     tab.setAttribute('aria-selected', String(value === view))
   }
-  tabs.replaceChildren(views, ...(view === 'item' ? [foldAll] : []))
+  // Put in once: a button taken out and put back loses the keyboard.
+  if (tabs.childElementCount === 0) {
+    tabs.append(views, foldAll)
+  }
+  if (view === 'bot') {
+    foldAll.hidden = true
+  }
 }
 
 /** The view last picked; the room when there is none, or it cannot be read. */

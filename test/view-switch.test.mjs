@@ -14,7 +14,7 @@ test('the view is picked, kept, and reads only while it shows', async () => {
   assert.deepEqual([byBot(panel), byItem(panel)].map((tab) => [tab.textContent, tab.getAttribute('role'), tab.getAttribute('aria-selected')]), [['봇별', 'tab', 'true'], ['할 일별', 'tab', 'false']])
   assert.equal(panel.byId.tabs.children[0].getAttribute('role'), 'tablist')
   assert.equal(panel.byId.tabs.children[0].getAttribute('aria-label'), '보기')
-  assert.equal(foldAll(panel), undefined)
+  assert.equal(foldAll(panel).hidden, true)
 
   await panel.advance(5 * 60_000)
   assert.equal(asked(panel, 'office.history') + asked(panel, 'office.item'), 0)
@@ -22,6 +22,8 @@ test('the view is picked, kept, and reads only while it shows', async () => {
   await panel.click(byItem(panel))
   assert.equal(view(), 'item')
   assert.equal(panel.storage.values.view, 'item')
+  // The button pressed keeps the keyboard, both ways.
+  assert.equal(document.activeElement, byItem(panel))
   assert.equal(byItem(panel).getAttribute('aria-selected'), 'true')
   assert.equal(foldAll(panel).textContent, '모두 접기')
   assert.equal(cards(panel).length, 1)
@@ -43,6 +45,8 @@ test('the view is picked, kept, and reads only while it shows', async () => {
   await panel.click(byBot(panel))
   assert.equal(view(), 'bot')
   assert.equal(panel.storage.values.view, 'bot')
+  assert.equal(document.activeElement, byBot(panel))
+  assert.equal(foldAll(panel).hidden, true)
   assert.deepEqual(find(panel.byId.tasks, 'history-fold').map((fold) => fold.textContent), ['▸ 지난 일 7일', '▸ 지난 일 7일'])
   await panel.advance(5 * 60_000)
   assert.equal(asked(panel, 'office.history'), 9)

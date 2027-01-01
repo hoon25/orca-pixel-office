@@ -2,10 +2,17 @@
 // seven days, and by number the items above those. Only while the view shows; kept while the panel
 // is open, never stored, and apart from the list's '지난 일', which these must not fill in.
 import { closedWork, groupWorks, openWork, type Work } from './group'
-import type { Bot, HistoryItem, Item } from './protocol'
+import { type Bot, type HistoryItem, type Item, NOT_FOUND } from './protocol'
 
 /** How long the closed items are kept before they are read again. */
 const KEEP_MS = 2 * 60_000
+/**
+ * Asking by number: how many at once, how many until the closed items are read again, and how many
+ * steps up from what was read. Far over what bots make; each is one `orca` command.
+ */
+const ASK_AT_ONCE = 4
+const ASK_A_ROUND = 40
+const ASK_UP = 20
 
 export type ItemReads = {
   /** Takes the bots of a stored read, to draw until the first one lands. */
@@ -20,7 +27,7 @@ export type ItemReads = {
   works(): Work[]
   /** The bots with something not read, as they were made. */
   unread(): Bot[]
-  /** Why the item above a group is not in it: closed long ago, or not read; null while that is not known yet. */
+  /** Why the item above a group is not in it: closed long ago, or not read; null while that is not known or asked yet. */
   why(lost: number): 'old' | 'unread' | null
 }
 
@@ -45,22 +52,30 @@ export function itemReads(host: {
   /** When every bot's closed items were last read, and whether they all landed once. */
   let roundAt: number | null = null
   let whole = false
-  /** Items asked for by number: the closed ones stay, the open ones and the failures until the next round. */
+  /**
+   * Items asked for by number. The closed ones stay; the open ones, and why the rest failed, until
+   * they are asked for again in a later round.
+   */
   const over = new Map<number, Work>()
-  let open = new Map<number, Work>()
-  let failed = new Set<number>()
-  let fresh = false
+  const open = new Map<number, Work>()
+  const failed = new Map<number, 'old' | 'unread'>()
+  /** The rounds so far, the one each number was last asked in, and how many this one may still ask. */
+  let rounds = 0
+  const askedIn = new Map<number, number>()
+  let left = 0
+  /** How many steps up this round came to a number; 1 when it was not through another asked now. */
+  const steps = new Map<number, number>()
 
   function unread(): Bot[] {
     return bots.filter((bot) => bot.error !== null || closed.get(bot.id) === null)
   }
 
-  function worksWith(asked: Map<number, Work>): Work[] {
+  function works(): Work[] {
     const byNumber = new Set<number>()
-    const works: Work[] = []
+    const all: Work[] = []
     const add = (work: Work): void => {
       if (work.number === null || !byNumber.has(work.number)) {
-        works.push(work)
+        all.push(work)
         if (work.number !== null) {
           byNumber.add(work.number)
         }
@@ -73,9 +88,9 @@ export function itemReads(host: {
       read.forEach((bot) => closed.get(bot.id)?.forEach((item) => add(closedWork(bot, item))))
     }
     leaving.forEach(add)
-    for (const work of [...works]) {
+    for (const work of [...all]) {
       for (let above = work.above; above !== null && !byNumber.has(above); ) {
-        const found = over.get(above) ?? asked.get(above)
+        const found = over.get(above) ?? open.get(above)
         if (!found) {
           break
         }
@@ -83,13 +98,13 @@ export function itemReads(host: {
         above = found.above
       }
     }
-    return works
+    return all
   }
 
   /** What was asked and is still open is dropped once a bot is not read: it cannot be checked again. */
   function dropOpen(): void {
     if (unread().length > 0) {
-      open = new Map()
+      open.clear()
     }
   }
 
@@ -124,7 +139,9 @@ export function itemReads(host: {
     roundAt = Date.now()
     await Promise.all(bots.map((bot) => read(bot)))
     whole = true
-    fresh = true
+    rounds++
+    left = ASK_A_ROUND
+    steps.clear()
     host.changed()
     void settle()
   }
@@ -154,49 +171,59 @@ export function itemReads(host: {
   }
 
   /**
-   * Asks by number for the top of each unfinished group that is made for an item not read, then for
-   * the one above that, until none is missing. After a round it asks again for what was still open
-   * or failed; what it knew shows until the new answers are all in. Whether anything changed.
+   * Asks by number for the item above each unfinished group that was not read, then for the one
+   * above that, as far as the limits allow; then again for those an earlier round found open or
+   * failed on, the longest ago first. What was known shows until its new answer is in. Whether
+   * anything was asked.
    */
   async function ask(): Promise<boolean> {
     const may = () => host.showing() && unread().length === 0
-    if (!whole || loading.size > 0 || !may()) {
-      return false
-    }
-    const anew = fresh
-    fresh = false
-    const nextOpen = new Map(anew ? [] : open)
-    const nextFailed = new Set(anew ? [] : failed)
-    let changed = anew && open.size + failed.size > 0
-    for (;;) {
-      const lost = groupWorks(worksWith(nextOpen)).groups.flatMap(({ lost }) => (lost !== null && !nextFailed.has(lost) ? [lost] : []))
-      if (lost.length === 0) {
+    let asked = false
+    while (whole && loading.size === 0 && may() && left > 0) {
+      const { groups } = groupWorks(works())
+      const lost = groups.flatMap((group) => (group.lost === null ? [] : [group.lost]))
+      const first = lost.filter((number) => !failed.has(number) && (steps.get(number) ?? 1) <= ASK_UP)
+      const found = groups.flatMap((group) => group.works.flatMap(({ number }) => (number !== null && open.has(number) ? [number] : [])))
+      const again = [...found, ...lost.filter((number) => failed.has(number))]
+        .filter((number) => askedIn.get(number) !== rounds)
+        .sort((a, b) => (askedIn.get(a) ?? 0) - (askedIn.get(b) ?? 0))
+      const numbers = [...new Set(first.length > 0 ? first : again)].slice(0, left)
+      if (numbers.length === 0) {
         break
       }
-      changed = true
+      asked = true
       await Promise.all(
-        [...new Set(lost)].map(async (number) => {
-          try {
-            const { botId, bot, item } = await host.item(number)
-            const from = { id: botId, name: bot }
-            if ('closedAt' in item) {
-              over.set(number, { ...closedWork(from, item), number })
-            } else {
-              nextOpen.set(number, { ...openWork(from, item), number })
-            }
-          } catch {
-            nextFailed.add(number)
+        Array.from({ length: ASK_AT_ONCE }, async () => {
+          for (let number = numbers.shift(); number !== undefined && may(); number = numbers.shift()) {
+            left--
+            askedIn.set(number, rounds)
+            await askOne(number)
           }
         })
       )
-      if (!may()) {
-        fresh ||= anew
-        return true
-      }
     }
-    open = nextOpen
-    failed = nextFailed
-    return changed
+    return asked
+  }
+
+  async function askOne(number: number): Promise<void> {
+    try {
+      const { botId, bot, item } = await host.item(number)
+      const from = { id: botId, name: bot }
+      const work = { ...('closedAt' in item ? closedWork(from, item) : openWork(from, item)), number }
+      failed.delete(number)
+      open.delete(number)
+      if ('closedAt' in item) {
+        over.set(number, work)
+      } else if (unread().length === 0) {
+        open.set(number, work)
+      }
+      if (work.above !== null) {
+        steps.set(work.above, (steps.get(number) ?? 1) + 1)
+      }
+    } catch (error) {
+      open.delete(number)
+      failed.set(number, String(error).includes(NOT_FOUND) ? 'old' : 'unread')
+    }
   }
 
   return {
@@ -256,8 +283,8 @@ export function itemReads(host: {
         void round()
       }
     },
-    works: () => worksWith(open),
+    works,
     unread,
-    why: (lost) => (!whole ? null : unread().length > 0 ? 'unread' : failed.has(lost) ? 'old' : null)
+    why: (lost) => (!whole ? null : unread().length > 0 ? 'unread' : (failed.get(lost) ?? null))
   }
 }

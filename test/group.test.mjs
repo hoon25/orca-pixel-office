@@ -90,6 +90,15 @@ test('the same bot in a row is one stop, a bot the work comes back to a new one,
   assert.deepEqual(places([work(1, null, A), work(2, 1, B), work(3, 1, B)]).spots, ['0,0 Atlas[1] next', '1,0 Juno[2,3] next'])
 })
 
+test('a way thousands of steps long is grouped and placed', () => {
+  const long = Array.from({ length: 5000 }, (_, i) => work(i + 1, i || null, i % 2 ? B : A))
+  const [group] = groupWorks(long).groups
+  assert.equal(group.works.length, 5000)
+  assert.equal(placeLegs(legsOf(group)).columns, 5000)
+  const [same] = groupWorks(long.map((one) => ({ ...one, ...A }))).groups
+  assert.deepEqual(numbers(legsOf(same).works), numbers(long))
+})
+
 test("the owner's turn comes right after its stop, on its row; what that stop handed on goes below", () => {
   const works = [work(1, null, { ...A, status: 'done' }), work(2, 1, { ...B, status: 'needs_you' }), work(3, 2, { ...C, status: 'in_progress' }), work(4, 2, { ...A, status: 'waiting' }), work(5, 1, { ...C, status: 'done' })]
   assert.deepEqual(places(works), {

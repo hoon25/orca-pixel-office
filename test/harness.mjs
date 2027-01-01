@@ -53,7 +53,11 @@ class FakeElement {
   prepend(...nodes) {
     this.children.unshift(...nodes)
   }
+  /** Takes every child out first, as the browser does: one with the keyboard loses it, put back or not. */
   replaceChildren(...nodes) {
+    if (document.activeElement !== this && this.contains(document.activeElement)) {
+      document.activeElement = null
+    }
     this.children = nodes
   }
   addEventListener(event, handler) {
@@ -132,9 +136,10 @@ class FakeElement {
  * plugin's storage holds before the panel opens. With `settled` false it returns as soon as the
  * panel module has loaded, before its first read lands; `settle` then waits for it. `locale` is
  * Orca's UI language as the panel's frame gets it: Korean unless a test asks for another. With
- * `cli` false the worker finds no `orca` CLI at all: PATH holds an empty folder.
+ * `cli` false the worker finds no `orca` CLI at all: PATH holds an empty folder. Reading a stored
+ * key in `slow` waits for `storage.release`.
  */
-export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true, locale = 'ko-KR', cli = true, unreadable = [] } = {}) {
+export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'), stored = {}, { settled = true, locale = 'ko-KR', cli = true, unreadable = [], slow = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pixel-office-'))
   const file = join(dir, 'state.json')
   writeFileSync(file, JSON.stringify(state))
@@ -257,6 +262,9 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
         if (storage.unreadable.includes(key)) {
           throw new Error('storage is broken')
         }
+        if (slow.includes(key)) {
+          await released
+        }
         return storage.values[key] ?? null
       },
       async set(key, value) {
@@ -279,7 +287,8 @@ export async function openPanel(state, now = Date.parse('2026-12-04T10:00:00Z'),
   }
   const storageListeners = []
   /** The plugin's storage and each write to it; `refuse` makes writes fail with that message, and reading a key in `unreadable` fails. */
-  const storage = { values: { ...stored }, writes: [], refuse: null, unreadable }
+  const storage = { values: { ...stored }, writes: [], refuse: null, unreadable, release: null }
+  const released = new Promise((resolve) => (storage.release = resolve))
   /** What the host stores; `refuse` makes `settings.set` fail with that message. */
   const settings = { values: {}, sets: [], refuse: null }
   const settingListeners = []

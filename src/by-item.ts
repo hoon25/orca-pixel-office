@@ -131,7 +131,11 @@ export function itemView(box: HTMLElement, foldAll: HTMLButtonElement, tools: To
   function nowLines(group: Group, said: Work | undefined): HTMLElement[] {
     const line = (className: string, lead: string, text: string, go: () => void): HTMLElement => {
       const node = element('div', `now ${className}`)
-      node.append(element('b', '', lead))
+      const head = element('b', '', lead)
+      if (lead !== '⏳') {
+        head.title = lead
+      }
+      node.append(head)
       if (text) {
         const rest = element('span', 'title', text)
         rest.title = text
@@ -206,6 +210,7 @@ export function itemView(box: HTMLElement, foldAll: HTMLButtonElement, tools: To
       })
       fold.setAttribute('aria-expanded', String(opened))
       const row = element('li', '')
+      row.dataset.key = `${id}|over`
       row.append(fold)
       list.append(row)
     }
@@ -218,7 +223,6 @@ export function itemView(box: HTMLElement, foldAll: HTMLButtonElement, tools: To
   function card(group: Group, strips: (() => void)[]): HTMLElement {
     const id = groupId(group)
     const node = element('section', `rq rank-${group.rank}`)
-    node.dataset.key = id
     const [chip, word] = CHIPS[group.rank]
     const head = element('div', 'rq-head')
     const title = element('span', 'title two-lines', group.top.title)
@@ -238,6 +242,8 @@ export function itemView(box: HTMLElement, foldAll: HTMLButtonElement, tools: To
     // The wait the 'now' line tells is not told again in the rows.
     const said = group.rank === 2 ? sortWorks(group.works.filter((work) => rankOf(work) === 2)).find((work) => work.wait) : undefined
     node.append(strip(group, id, strips), ...nowLines(group, said))
+    // Each line by itself, not the card: what is read must stay when lines over it in the card change.
+    ;[...node.children].forEach((line, i) => ((line as HTMLElement).dataset.key = `${id}|${i}`))
     if (opened) {
       node.append(groupRows(group, said))
     }
@@ -283,9 +289,13 @@ export function itemView(box: HTMLElement, foldAll: HTMLButtonElement, tools: To
       const to = left(spot) - 4
       const [y1, y2] = [middle(spot.from), middle(spot)]
       const path = svgNode('path')
-      path.setAttribute('d', `${y1 === y2 ? `M${from} ${y1}H${to}` : `M${from + 5} ${y1}V${y2}H${to}`}M${to - 4} ${y2 - 4}L${to} ${y2}L${to - 4} ${y2 + 4}`)
+      path.setAttribute('d', y1 === y2 ? `M${from} ${y1}H${to}` : `M${from + 5} ${y1}V${y2}H${to}`)
       path.setAttribute('class', `link ${spot.me ? 'me' : spot.state}`)
-      svg.append(path)
+      // Apart from the line, so a dashed one still ends in a whole head.
+      const head = svgNode('path')
+      head.setAttribute('d', `M${to - 4} ${y2 - 4}L${to} ${y2}L${to - 4} ${y2 + 4}`)
+      head.setAttribute('class', `${path.getAttribute('class')} head`)
+      svg.append(path, head)
     }
     return svg
   }

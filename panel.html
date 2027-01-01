@@ -1455,6 +1455,9 @@
         font-weight: 600;
         color: var(--card-fg);
       }
+      :root[data-look='surface'] .now b .ic-wait {
+        margin-right: 0;
+      }
       .now .title {
         min-width: 0;
         color: var(--card-muted);
@@ -1545,7 +1548,7 @@
       .strip .link.me {
         stroke: var(--strip-needs);
       }
-      .strip .link.next {
+      .strip .link.next:not(.head) {
         stroke-dasharray: 3 3;
       }
       #byitem .leg {

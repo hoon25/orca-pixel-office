@@ -60,6 +60,8 @@ test('cards, lines and clicks', async () => {
   assert.deepEqual(nows(card('Going')), ['지금 Juno'])
   assert.deepEqual(nows(card('Waits')), ['⏳ | new reason'])
   assert.deepEqual(nows(card('Asleep')), ['💤 미룸'])
+  // A name cut short is whole in the title.
+  assert.deepEqual(['Asked', 'Stopped', 'Going', 'Later'].map((title) => find(card(title), 'now')[0].children[0].title), ['Juno의 질문', 'Juno의 워커가 승인을 기다림', '지금 Juno', '아직 시작 전 · Juno·Pico 차례'])
   assert.deepEqual(nows(card('Later')), ['아직 시작 전 · Juno·Pico 차례'])
 
   assert.deepEqual(lines(card('Asked')), ['질문 대기 | Item 2 | Juno', '질문 대기 | Item 3 | Juno', '작업 중 | Item 4 | Juno', '대기 | 제목의 할 일 | Atlas'])
@@ -86,8 +88,11 @@ test('cards, lines and clicks', async () => {
   assert.equal(find(card('Later'), 'tick').length, 1)
   assert.equal(find(card('Asked'), 'me')[0].textContent, '나')
   assert.equal(find(card('Later'), 'leg')[1].getAttribute('aria-label'), 'Juno · 예정 · Item 61')
-  const links = (one) => [...one.descendants()].filter((node) => node.tagName === 'PATH').map((path) => path.getAttribute('class'))
+  const arrows = (one) => [...one.descendants()].filter((node) => node.tagName === 'PATH').map((path) => path.getAttribute('class'))
+  const links = (one) => arrows(one).filter((name) => !name.endsWith(' head'))
   assert.deepEqual([card('Asked'), card('Going'), card('Later')].map(links), [['link needs', 'link me'], ['link works'], ['link next', 'link next']])
+  // Each line's head is a path of its own, which is never dashed.
+  assert.deepEqual(arrows(card('Later')), ['link next', 'link next head', 'link next', 'link next head'])
   assert.equal([...card('Asked').descendants()].find((node) => node.tagName === 'SVG').getAttribute('aria-hidden'), 'true')
   // A hidden bot is an empty plate with its name: one color and nothing on it.
   const paints = (leg) => new Set(find(leg, 'tile')[0].children[0].calls.map(([color]) => color)).size
